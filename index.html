@@ -343,7 +343,7 @@ function login() {
   toast('⏳ بيتأكد…');
   api({ action: 'login', code: c }).then(function (r) {
     if (!r.ok) return toast('❌ ' + (r.error || 'الكود غلط'));
-    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; if (r.shifts) S.shifts = r.shifts; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); syncAll(true); restoreMine(true);
+    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; if (r.shiftInfo) S.shiftInfo = r.shiftInfo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); syncAll(true); restoreMine(true);
   }).catch(function () { toast('❌ مقدرتش أوصل للسيرفر'); });
 }
 /** عربية جديدة خرجت للفني: صوت/اهتزاز + إشعار على الموبايل */
@@ -606,8 +606,13 @@ document.addEventListener('input', function (e) {
 }, true);
 document.addEventListener('change', function (e) {
   var t = e.target; if (!t.hasAttribute || !t.hasAttribute('data-t')) return;
-  var f = fixT(t.value);
+  var f = fixT(t.value), dg = String(t.value || '').replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); }).replace(/[^\d]/g, '');
   if (f === null) { toast('⚠️ الوقت غلط — اكتبه 24 ساعة، مثلاً 14:30 أو 09:05'); t.value = ''; return; }
+  // 3 أرقام بس (زي 217 أو 21:7) ممكن تبقى 02:17 أو 21:07 — منخمّنش، نسأل
+  if (dg.length === 3 && +dg.slice(0, 2) <= 23) {
+    var alt = dg.slice(0, 2) + ':0' + dg.slice(2), one = f;
+    f = confirm('الوقت اللي كتبته ناقص رقم:\n\nموافق = ' + alt + '\nإلغاء = ' + one + '\n\n(المرة الجاية اكتب 4 أرقام، مثلاً ' + dg.slice(0, 2) + '0' + dg.slice(2) + ')') ? alt : one;
+  }
   t.value = f;
 }, true);
 /* ترتيب العربيات بوقت الوصول (بيعدّي 12 بالليل صح)؛ الأحداث (نقل مضخة/تسليم/…) بتفضل بعد نفس العربية */
@@ -669,8 +674,15 @@ function sortRows(d, created) {
 function stamp(i, k) { cur.data.rows[i][k] = nowHM(); if (k === 'arrival') { delete cur.data.rows[i].arrAt; cur.data.rows[i].arrDate = today(); } if (k === 'arrival') sortRows(cur.data, cur.created); touch(); renderReport(); }
 function setT(i, k, v) {
   var r = cur.data.rows[i];
-  if (k === 'exit' && v && r.arrival && v > r.arrival && !confirm('وقت الخروج ' + v + ' بعد وقت الوصول ' + r.arrival + '. متأكد؟')) { renderReport(); return; }
+  if (v && ((k === 'exit' && r.arrival) || (k === 'arrival' && r.exit))) {   // مدة الطريق: أكتر من 4 ساعات = غالباً الوقت متكتب غلط
+    var ex0 = hm2m(k === 'exit' ? v : r.exit), ar0 = hm2m(k === 'arrival' ? v : r.arrival), trip = (ar0 - ex0 + 1440) % 1440;
+    if (trip > 240 && !confirm('خروج ' + (k === 'exit' ? v : r.exit) + ' ووصول ' + (k === 'arrival' ? v : r.arrival) + ' = العربية فضلت ' + Math.floor(trip / 60) + ' ساعة و' + (trip % 60) + ' دقيقة في الطريق!\nغالباً الوقت متكتب غلط. متأكد؟')) { renderReport(); return; }
+  }
   r[k] = v || null;
+  if (k === 'exit' && v && !r.dispatch_id && r.truck) {   // سطر متكتب بالإيد: لو العربية دي جاية من المحطة بنفس الوقت ناخد كميتها
+    var tk = String(r.truck).toUpperCase().replace(/[\s\-_.]/g, ''), x = (cur.incoming || []).filter(function (y) { var df = Math.abs(hm2m(y.exit) - hm2m(v)); return String(y.truck).toUpperCase().replace(/[\s\-_.]/g, '') === tk && Math.min(df, 1440 - df) <= 15; })[0];
+    if (x && x.qty_m3 && +x.qty_m3 !== +r.qty_m3) { r.qty_m3 = +x.qty_m3; toast('الكمية اتاخدت من خروج المحطة: ' + x.qty_m3 + ' م³'); setTimeout(renderReport, 50); }
+  }
   if (k === 'arrival' && v && !cur.mgrSid) { r.arrAt = Date.now(); r.arrDate = hm2m(v) <= hm2m(nowHM()) + 10 ? today() : yday(); }
   if (k === 'arrival' && sortRows(cur.data, cur.created)) { touch(); renderReport(); return; }
   touch(); renderAlerts();
@@ -1571,7 +1583,7 @@ function syncDispatch(force) {
   api({ action: 'dispatch', code: S.code, items: pend }).then(function (res) {
     syncing = false;
     if (S.disp.some(function (d) { return !d.synced && pend.indexOf(d) < 0; })) setTimeout(function () { syncDispatch(false); }, 300);
-    if (res && res.ok) { pend.forEach(function (d) { d.synced = true; }); S.dispToday = res.today || []; if (res.silos) S.siloSt = res.silos; if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
+    if (res && res.ok) { pend.forEach(function (d) { d.synced = true; }); S.dispToday = res.today || []; S.nodisp = res.nodisp || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) S.siloSt = res.silos; if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
     else toast('⚠️ ' + ((res && res.error) || 'مشكلة في الإرسال'));
   }).catch(function () { syncing = false; setNet(); });
 }
@@ -1581,6 +1593,12 @@ function renderSup() {
     '<div style="padding:0 10px" class="g3"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button></div>' + siloCards(true);
   if (S.mgr) h = mgrBar() + h;
   var srv = {}; S.dispToday.forEach(function (d) { srv[d.id] = d; });
+  var nd = (S.nodisp || []).filter(function (e) { return !S.disp.some(function (x) { return !x.synced && x.truck === e.truck && x.exit === e.exit; }); });
+  if (nd.length) h = '<div class="card" style="border:2px solid #e67e22;background:#fff8ef"><b>⚠️ عربيات الفني سجّلها ومش متسجلة في خروج المحطة (مش محسوبة في الإنتاجية):</b>' + nd.map(function (e, i) {
+    return '<div style="padding:6px 0;border-bottom:1px solid #f3d9b5"><b>' + esc(e.truck) + ' خروج ' + esc(e.exit) + '</b> · ' + esc(e.client) + (e.site ? ' — ' + esc(e.site) : '') + (e.qty ? ' · ' + esc(e.qty) + ' م³' : '') +
+      '<br><span class="muted">الفني: ' + esc(e.tech || '') + ' · صبة #' + esc(e.sid) + ' · ' + esc(e.date || '') + '</span>' +
+      '<div style="margin-top:6px"><button class="btn g" onclick="nodAdd(' + i + ')">➕ سجّل خروجها</button></div></div>';
+  }).join('') + '<div class="muted" style="margin-top:4px">لو رقم العربية أو الوقت غلط عند الفني، كلّمه يصحّحه وهتختفي من هنا.</div></div>' + h;
   var wr = S.dispToday.filter(function (d) { return d.wrong; });
   if (wr.length) h = '<div class="card" style="border:2px solid #c0392b;background:#fff5f5">' + wr.map(function (d) {
     var w = d.wrong;
@@ -1588,6 +1606,17 @@ function renderSup() {
       '<br>بس الفني <b>' + esc(w.tech || '') + '</b> سجّلها <b>وصلت عنده في «' + esc(w.client) + '»</b> (صبة #' + esc(w.sid) + ')' + (d.by ? '<br><span class="muted">خرّجها: ' + esc(d.by) + '</span>' : '') +
       '<div class="g2" style="margin-top:6px"><button class="btn g" onclick="fixWc(\'' + d.id + '\',1)">✅ صحّح لـ ' + esc(w.client) + '</button><button class="btn l" onclick="fixWc(\'' + d.id + '\',0)">❌ لأ، الخروج صح</button></div></div>';
   }).join('') + '</div>' + h;
+  var si = S.shiftInfo || {}, sl = (si.shifts && si.shifts.length ? si.shifts : si.last || []);
+  if (shEdit) {
+    var mo = sl.filter(function (t) { return t < '12:00'; })[0] || '', ev = sl.filter(function (t) { return t >= '12:00'; })[0] || '';
+    h = '<div class="card" style="border:2px solid #1f4e78"><h3>⏰ مواعيد تسليم الوردية النهارده</h3>' +
+      '<div class="g2"><div class="tm"><label>🌅 الوردية الصباحية</label><input id="shM" type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(mo) + '"></div>' +
+      '<div class="tm"><label>🌙 الوردية المسائية</label><input id="shE" type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(ev) + '"></div></div>' +
+      '<p class="muted" style="font-size:13px">قبل كل معاد بـ 45 دقيقة وبربع ساعة السيستم بيراجع إن كل عربية خرجت متسجلة في السايت شيت. التأكيد صالح 24 ساعة.</p>' +
+      '<div class="g2"><button class="btn g" onclick="saveShifts()">✅ تأكيد</button><button class="btn l" onclick="shEdit=false;render()">إلغاء</button></div></div>' + h;
+  } else h = '<div style="padding:6px 10px"><button class="btn ' + (si.confirmed ? 'l' : 'r') + '" onclick="setShifts()">' + (si.confirmed ?
+    '⏰ تسليم الوردية النهارده: 🌅 ' + esc((si.shifts || []).filter(function (t) { return t < '12:00'; })[0] || '—') + ' · 🌙 ' + esc((si.shifts || []).filter(function (t) { return t >= '12:00'; })[0] || '—') + ' <span style="font-size:12px">✅ ' + esc(si.by || '') + ' ' + esc(si.at || '') + '</span>' :
+    '⏰ أكّد مواعيد تسليم الوردية النهارده') + '</button></div>' + h;
   var today = new Date().toDateString();
   var list = S.disp.filter(function (d) { return new Date(d.ts).toDateString() === today; }).slice().reverse();
   h += '<div class="card list" style="padding:0">' + (list.map(function (d) {
@@ -1599,7 +1628,7 @@ function renderSup() {
   }).join('') || '<p class="center muted" style="padding:20px">مفيش عربيات خرجت النهارده</p>') + '</div>';
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="syncDispatch(true);toast(\'⏳ بيحدّث…\')">🔄 تحديث</button>' +
     (S.plantUrl ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(S.plantUrl) + '">🖨 شيت النهارده</a>' : '<span></span>') + '</div>' +
-    '<div style="padding:6px 10px 0"><button class="btn l" onclick="setShifts()">⏰ تسليم الوردية: ' + ((S.shifts || []).length ? esc(S.shifts.join(' و ')) : 'مش متحدد — اضغط وحدده') + '</button></div><div class="g2" style="padding:6px 10px 0">' + xlsxBtn('plant', '', 'Excel شيت المحطة') + xlsxBtn('day', '', 'كل تقارير النهارده') + '</div><p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
+    '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('plant', '', 'Excel شيت المحطة') + xlsxBtn('day', '', 'كل تقارير النهارده') + '</div><p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
   document.getElementById('app').innerHTML = h;
 }
 var archDate = '', archQ = '';
@@ -1654,18 +1683,31 @@ function viewPour(sid) {
     view = 'pour'; document.getElementById('app').innerHTML = h; window.scrollTo(0, 0);
   }).catch(function () { toast('❌ مقدرتش أوصل للسيرفر'); });
 }
+function nodAdd(i) {
+  var nd = (S.nodisp || []).filter(function (e) { return !S.disp.some(function (x) { return !x.synced && x.truck === e.truck && x.exit === e.exit; }); }), e = nd[i]; if (!e) return;
+  newDispatch();
+  supForm.date = e.date || supForm.date; supForm.exit = e.exit; supForm.client = e.client; supForm.site = e.site; supForm.truck = e.truck; if (e.qty) supForm.qty_m3 = e.qty;
+  var mm = (S.mixes || []).filter(function (m) { return +m.grade === +e.g && (!e.c || +m.cement === +e.c); })[0];   // من جهد/محتوى الصبة
+  supForm.grade = mm ? mm.code : (usualMix(e.client, e.site) || supForm.grade);
+  render(); toast('اتملت من السايت شيت — راجع الخلطة والكمية واحفظ');
+}
 function newDispatch() {
   var last = S.disp[S.disp.length - 1] || {};
   supForm = { id: uid(), ts: Date.now(), date: today(), exit: nowHM(), client: last.client || '', site: last.site || '', silo: last.silo || '', grade: usualMix(last.client, last.site) || last.grade || '', qty_m3: last.qty_m3 || 9, truck: '', driver: '', ticket: '', exit_slump: '', temp: '', samples: '', site_tech: last.site_tech || '', sup_note: '' };
   render();
 }
-function setShifts() {
-  var v = prompt('مواعيد تسليم الوردية (مثلاً: 8:00 و 20:00)\nقبل كل معاد بـ 45 دقيقة وبـ 15 دقيقة السيستم هيراجع إن كل عربية خرجت متسجلة في السايت شيت، ويبعت للفني وللمشرفين لو فيه حاجة ناقصة.\nسيبها فاضية عشان توقف المراجعة.', (S.shifts || []).join(' و '));
-  if (v === null) return;
+var shEdit = false;
+function setShifts() { shEdit = true; render(); window.scrollTo(0, 0); }
+function saveShifts() {
+  var m = fixT(document.getElementById('shM').value), e = fixT(document.getElementById('shE').value);
+  if (m === null || e === null) return alert('الوقت غلط — اكتبه 4 أرقام، مثلاً 0800 و 2000');
+  if (!m || !e) return alert('اكتب ميعاد الورديتين');
+  if (m >= '12:00') return alert('🌅 الصباحية لازم تبقى قبل 12 الضهر (كتبت ' + m + ')');
+  if (e < '12:00') return alert('🌙 المسائية لازم تبقى بعد 12 الضهر — اكتبها 24 ساعة، مثلاً 20:00 مش 8:00');
   if (!navigator.onLine) return toast('محتاج نت');
-  api({ action: 'shifts', code: S.code, set: v }).then(function (r) {
+  api({ action: 'shifts', code: S.code, set: m + ' ' + e }).then(function (r) {
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || ''));
-    S.shifts = r.shifts || []; save(); render(); toast(S.shifts.length ? '✅ ' + S.shifts.join(' و ') : 'اتوقفت المراجعة');
+    S.shiftInfo = r; shEdit = false; save(); render(); toast('✅ اتأكدت: الصباحية ' + m + ' · المسائية ' + e);
   }).catch(function () { toast('مشكلة في النت'); });
 }
 function fixWc(id, fix) {
@@ -1842,7 +1884,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v83', updShown = false;
+var APP_V = 'site-sheet-v88', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
