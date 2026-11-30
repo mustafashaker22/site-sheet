@@ -20,7 +20,7 @@ header small{opacity:.85}
 .card{background:#fff;margin:10px;padding:12px;border-radius:12px;box-shadow:0 1px 3px #0002}
 .card h3{margin:0 0 8px;font-size:calc(16px * var(--z,1));display:flex;justify-content:space-between;align-items:center;gap:6px}
 label{font-size:calc(14px * var(--z,1));color:#666;display:block;margin-bottom:2px}
-#noteEd{position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;padding:10px;gap:8px}#noteEd .neTop{display:flex;align-items:center;justify-content:space-between;gap:8px}#noteEd .neTop b{font-size:17px;flex:1}#noteEd .neBtns{display:flex;gap:6px}#noteEd .neBtns .btn{width:auto;padding:10px 16px}#noteEd textarea{flex:1;font-size:21px;line-height:1.6;resize:none}[data-note]{background:#f4f9ff;cursor:pointer}
+#noteEd{position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;padding:10px;gap:8px}#noteEd .neTop{display:flex;align-items:center;justify-content:space-between;gap:8px}#noteEd .neTop b{font-size:17px;flex:1}#noteEd .neBtns{display:flex;gap:6px}#noteEd .neBtns .btn{width:auto;padding:10px 16px}#noteEd textarea{flex:1;font-size:21px;line-height:1.6;resize:none}[data-note]{background:#f4f9ff;cursor:pointer}#noteEd{overflow-y:auto}#noteEd #dvN{flex:none;font-size:16px;min-height:80px}
 input,select,textarea{width:100%;font-size:calc(18px * var(--z,1));padding:10px 7px;border:1px solid #bbb;border-radius:8px;background:#fff;font-family:inherit}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 button{font-family:inherit;font-size:calc(17px * var(--z,1));border:0;border-radius:10px;padding:11px;cursor:pointer}
@@ -672,6 +672,34 @@ function sortRows(d, created) {
   return true;
 }
 function stamp(i, k) { cur.data.rows[i][k] = nowHM(); if (k === 'arrival') { delete cur.data.rows[i].arrAt; cur.data.rows[i].arrDate = today(); } if (k === 'arrival') sortRows(cur.data, cur.created); touch(); renderReport(); }
+/* «اتحولت»: يختار العميل اللي راحتله + الساعة — بيروح للمشرف يوافق قبل ما الإنتاجية تتغيّر */
+function divert(i, el) {
+  var r = cur.data.rows[i];
+  if (!el.checked) { if (!confirm('تشيل علامة «اتحولت»؟ العربية هتتحسب إنها اتصبت هنا.')) { el.checked = true; return; } ['diverted', 'divert_note', 'divert_at', 'divert_to', 'divert_site'].forEach(function (k) { delete r[k]; }); touch(); renderReport(); return; }
+  el.checked = false;
+  var old = document.getElementById('noteEd'); if (old) old.remove();
+  var d = document.createElement('div'); d.id = 'noteEd';
+  d.innerHTML = '<div class="neTop"><b>🔀 عربية ' + esc(r.truck || '') + ' اتحولت</b><div class="neBtns"><button class="btn" id="dvOk">✅ ابعت للمشرف</button><button class="btn l" id="dvNo">إلغاء</button></div></div>' +
+    '<label>اتحولت لأنهي عميل؟</label><input id="dvC" list="dvCl" autocomplete="off"><datalist id="dvCl">' + (S.clients || []).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
+    '<label>الموقع</label><input id="dvS" list="dvSl" autocomplete="off"><datalist id="dvSl"></datalist>' +
+    '<div class="tm"><label>اتحولت الساعة كام؟</label><input id="dvT" type="text" inputmode="numeric" maxlength="5" data-t autocomplete="off" value="' + nowHM() + '"></div>' +
+    '<label>ملاحظة (مثلاً: اتصب منها 3 متر هنا والباقي اتحول)</label><textarea id="dvN" rows="3"></textarea>' +
+    '<p class="muted" style="font-size:13px">الطلب هيروح للمشرف يوافق عليه، وبعدها العربية تتحسب على العميل الجديد في الإنتاجية.</p>';
+  document.body.appendChild(d);
+  var cI = d.querySelector('#dvC'), sI = d.querySelector('#dvS');
+  cI.oninput = function () { var ss = (S.sites || {})[cI.value] || []; d.querySelector('#dvSl').innerHTML = ss.map(function (x) { return '<option value="' + esc(x) + '">'; }).join(''); if (ss.length === 1 && !sI.value) sI.value = ss[0]; };
+  d.querySelector('#dvNo').onclick = function () { d.remove(); };
+  d.querySelector('#dvOk').onclick = function () {
+    var c = cI.value.trim(), t = fixT(d.querySelector('#dvT').value), n = d.querySelector('#dvN').value.trim();
+    if (!c) return alert('اختار العميل اللي العربية اتحولتله');
+    if ((S.clients || []).length && S.clients.indexOf(c) < 0 && !confirm('«' + c + '» مش في قايمة العملاء. تكمل كده؟')) return;
+    if (!t) return alert('اكتب الساعة اللي اتحولت فيها');
+    r.diverted = true; r.divert_to = c; r.divert_site = sI.value.trim(); r.divert_at = t; r.divert_note = n;
+    r.note = (r.note ? String(r.note).replace(/ — 🔀.*$/, '') + ' — ' : '') + '🔀 اتحولت ' + t + ' لـ ' + c + (n ? ': ' + n : '');
+    d.remove(); touch(); renderReport(); toast('🔀 اتبعت للمشرف يوافق');
+  };
+  setTimeout(function () { cI.focus(); }, 60);
+}
 function setT(i, k, v) {
   var r = cur.data.rows[i];
   if (v && ((k === 'exit' && r.arrival) || (k === 'arrival' && r.exit))) {   // مدة الطريق: أكتر من 4 ساعات = غالباً الوقت متكتب غلط
@@ -870,7 +898,7 @@ function renderReport() {
       fld('rows.' + i + '.additive_l', 'إضافة (لتر)', r.additive_l, 'inputmode="decimal" data-n' + dis) + fld('rows.' + i + '.note', 'ملاحظة', r.note, dis) + '</div>' +
       (ro ? '' : '<div class="g2" style="margin-top:8px"><button class="btn l mini" style="width:100%" onclick="moveLine(' + i + ')">↪ الباقي لعنصر تاني</button>' +
         '<button class="btn l mini" style="width:100%" onclick="leftoverLine(' + i + ')">↩ الباقي لعميل تاني</button></div>') +
-      '<label class="chk"><input type="checkbox" data-p="rows.' + i + '.diverted" onchange="setP(this);renderReport()"' + (r.diverted ? ' checked' : '') + dis + '> العربية دي اتحولت / متصبتش</label></div>';
+      '<label class="chk"><input type="checkbox" data-p="rows.' + i + '.diverted" onchange="divert(' + i + ',this)"' + (r.diverted ? ' checked' : '') + dis + '> العربية دي اتحولت / متصبتش</label></div>';
     d.events.forEach(function (e, j) { if (+e.after_row === i + 1) html += evCard(e, j, ro); });
   });
   d.events.forEach(function (e, j) { if (!e.after_row) html += evCard(e, j, ro); });
@@ -1360,7 +1388,7 @@ function mgrOpenPour(sid) {
     var id = 'mgr_' + sid, d = r.data || {}; d.header = d.header || {}; d.rows = d.rows || []; d.events = d.events || []; d.footer = d.footer || {};
     var dd = r.ddates || {}; d.rows.forEach(function (x) { if (!x.arrDate && x.dispatch_id && dd[x.dispatch_id] && x.arrival) { var dt = dd[x.dispatch_id]; if (hm2m(x.arrival) < hm2m(x.exit || '00:00') - 60) { var q = new Date(Date.UTC(+dt.slice(0, 4), +dt.slice(5, 7) - 1, +dt.slice(8, 10)) + 864e5); dt = q.toISOString().slice(0, 10); } x.arrDate = dt; } });
     var cr = d.header.date ? new Date(+d.header.date.slice(0, 4), +d.header.date.slice(5, 7) - 1, +d.header.date.slice(8, 10), 6, 0).getTime() : Date.now() - 6 * 3600000;
-    S.reports[id] = { id: id, mgrSid: sid, mgrStatus: r.status, mgrOwner: r.owner, created: cr, updatedAt: 0, data: d };
+    S.reports[id] = { id: id, mgrSid: sid, mgrStatus: r.status, mgrOwner: r.owner, created: cr, updatedAt: 0, data: d, mgrBase: d.rows.map(rowKeyJ) };
     var moved = sortRows(d, cr);
     cur = S.reports[id]; view = 'rep'; render(); window.scrollTo(0, 0); if (moved) toast('ℹ️ رتّبت العربيات بوقت الوصول — ادوس «💾 حفظ التعديل» لو موافق');
     if (d.header.client && r.status !== 'مأكد') api({ action: 'incoming', code: S.code, client: d.header.client, site: d.header.site, since: 0 }).then(function (x) { if (x && x.ok && cur === S.reports[id]) { cur.incoming = x.incoming || []; bg(function () { if (cur === S.reports[id] && view === 'rep') renderReport(); }); } });
@@ -1369,7 +1397,7 @@ function mgrOpenPour(sid) {
 function mgrSavePour() {
   if (!cur || !cur.mgrSid) return;
   if (!confirm('تحفظ التعديل على صبة #' + cur.mgrSid + '؟ هيتسجل باسمك في سجل النشاط.')) return;
-  api({ action: 'mgrsave', code: S.code, sid: cur.mgrSid, data: cur.data }).then(function (r) {
+  api({ action: 'mgrsave', code: S.code, sid: cur.mgrSid, data: cur.data, base: cur.mgrBase || [] }).then(function (r) {
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
     toast('✅ اتحفظ' + (r.diff && r.diff.length ? ': ' + r.diff.join(' · ') : '')); var sid = cur.mgrSid; delete S.reports[cur.id]; cur = null; viewPour(sid);
   }).catch(function () { toast('❌ محتاج نت'); });
@@ -1583,7 +1611,7 @@ function syncDispatch(force) {
   api({ action: 'dispatch', code: S.code, items: pend }).then(function (res) {
     syncing = false;
     if (S.disp.some(function (d) { return !d.synced && pend.indexOf(d) < 0; })) setTimeout(function () { syncDispatch(false); }, 300);
-    if (res && res.ok) { pend.forEach(function (d) { d.synced = true; }); S.dispToday = res.today || []; S.nodisp = res.nodisp || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) S.siloSt = res.silos; if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
+    if (res && res.ok) { pend.forEach(function (d) { d.synced = true; }); S.dispToday = res.today || []; S.nodisp = res.nodisp || []; S.divq = res.divq || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) S.siloSt = res.silos; if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
     else toast('⚠️ ' + ((res && res.error) || 'مشكلة في الإرسال'));
   }).catch(function () { syncing = false; setNet(); });
 }
@@ -1599,6 +1627,12 @@ function renderSup() {
       '<br><span class="muted">الفني: ' + esc(e.tech || '') + ' · صبة #' + esc(e.sid) + ' · ' + esc(e.date || '') + '</span>' +
       '<div style="margin-top:6px"><button class="btn g" onclick="nodAdd(' + i + ')">➕ سجّل خروجها</button></div></div>';
   }).join('') + '<div class="muted" style="margin-top:4px">لو رقم العربية أو الوقت غلط عند الفني، كلّمه يصحّحه وهتختفي من هنا.</div></div>' + h;
+  var dq = S.divq || [];
+  if (dq.length) h = '<div class="card" style="border:2px solid #8e44ad;background:#faf5fd"><b>🔀 طلبات تحويل محتاجة موافقتك:</b>' + dq.map(function (e, i) {
+    return '<div style="padding:6px 0;border-bottom:1px solid #e3d3ee"><b>' + esc(e.truck) + ' خروج ' + esc(e.exit) + '</b> · ' + esc(e.qty || '') + ' م³<br>من «' + esc(e.from) + '» ← <b>«' + esc(e.to) + '»</b>' + (e.toSite ? ' — ' + esc(e.toSite) : '') + (e.at2 ? ' الساعة ' + esc(e.at2) : '') +
+      (e.note ? '<br><span class="muted">' + esc(e.note) + '</span>' : '') + '<br><span class="muted">الفني: ' + esc(e.tech || '') + ' · صبة #' + esc(e.sid) + '</span>' +
+      '<div class="g2" style="margin-top:6px"><button class="btn g" onclick="divOk(' + i + ',1)">✅ وافق</button><button class="btn l" onclick="divOk(' + i + ',0)">❌ رفض</button></div></div>';
+  }).join('') + '<div class="muted" style="margin-top:4px">لحد ما توافق، الإنتاجية حاسبة العربية على العميل الأصلي.</div></div>' + h;
   var wr = S.dispToday.filter(function (d) { return d.wrong; });
   if (wr.length) h = '<div class="card" style="border:2px solid #c0392b;background:#fff5f5">' + wr.map(function (d) {
     var w = d.wrong;
@@ -1708,6 +1742,19 @@ function saveShifts() {
   api({ action: 'shifts', code: S.code, set: m + ' ' + e }).then(function (r) {
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || ''));
     S.shiftInfo = r; shEdit = false; save(); render(); toast('✅ اتأكدت: الصباحية ' + m + ' · المسائية ' + e);
+  }).catch(function () { toast('مشكلة في النت'); });
+}
+function divOk(i, ok) {
+  var e = (S.divq || [])[i]; if (!e) return;
+  var why = '';
+  if (ok) { if (!confirm(e.truck + ' (خروج ' + e.exit + ') هتتحسب على «' + e.to + '» بدل «' + e.from + '». موافق؟')) return; }
+  else { why = prompt('سبب الرفض (هيوصل للفني):', ''); if (why === null) return; }
+  if (!navigator.onLine) return toast('محتاج نت');
+  toast('⏳ …');
+  api({ action: 'divok', code: S.code, key: e.key, ok: !!ok, why: why }).then(function (r) {
+    if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
+    if (ok) S.disp.forEach(function (x) { if (x.id === e.key) { x.client = e.to; if (e.toSite) x.site = e.toSite; } });
+    S.dispToday = r.today || S.dispToday; S.divq = r.divq || []; save(); toast(ok ? '✅ اتحولت' : '❌ اترفض واتبلّغ الفني'); render();
   }).catch(function () { toast('مشكلة في النت'); });
 }
 function fixWc(id, fix) {
@@ -1884,7 +1931,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v88', updShown = false;
+var APP_V = 'site-sheet-v90', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
