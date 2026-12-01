@@ -3,61 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1f4e78">
+<meta name="theme-color" content="#0f3d5e">
 <meta name="color-scheme" content="light only">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>سايت شيت — جودة إيجي مكس</title>
+<title>Ready Mix Management</title>
 <style>
-:root{color-scheme:light only;--b:#1f4e78;--g:#1f7a3a;--r:#c0392b;--y:#e0a800;--bg:#eef1f4}
-*{box-sizing:border-box}
-body{margin:0;font-family:Tahoma,Arial,sans-serif;background:var(--bg);color:#222;font-size:calc(17px * var(--z,1));padding-bottom:90px;-webkit-text-size-adjust:100%}
-header{background:var(--b);color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
-header b{font-size:17px}
-header small{opacity:.85}
-.net{font-size:12px;padding:3px 8px;border-radius:10px;background:#ffffff22}
-.card{background:#fff;margin:10px;padding:12px;border-radius:12px;box-shadow:0 1px 3px #0002}
-.card h3{margin:0 0 8px;font-size:calc(16px * var(--z,1));display:flex;justify-content:space-between;align-items:center;gap:6px}
-label{font-size:calc(14px * var(--z,1));color:#666;display:block;margin-bottom:2px}
+:root{color-scheme:light only;--b:#0f3d5e;--b2:#14607e;--acc:#f28c28;--g:#15803d;--r:#c62828;--y:#d99a00;--bg:#f1f4f8;--line:#e3e8ef;--ink:#16202b;--mut:#64748b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,"Segoe UI","Noto Sans Arabic",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:calc(17px * var(--z,1));padding-bottom:90px;-webkit-text-size-adjust:100%;line-height:1.45}
+header{background:linear-gradient(135deg,var(--b) 0%,var(--b2) 100%);color:#fff;padding:12px 14px 14px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5;box-shadow:0 2px 12px #0f3d5e33;border-radius:0 0 18px 18px}
+header .brand{display:flex;align-items:center;gap:10px}
+header .logo{width:38px;height:38px;border-radius:11px;background:#ffffff1f;display:grid;place-items:center;flex:none}
+header b{font-size:15.5px;letter-spacing:.2px;white-space:nowrap}
+header button{white-space:nowrap}
+header small{opacity:.85;font-size:12.5px}
+header .own{display:block;font-size:10.5px;opacity:.6;margin-top:1px}
+.net{font-size:12px;padding:4px 10px;border-radius:20px;background:#ffffff26;white-space:nowrap}
+.card{background:#fff;margin:12px;padding:14px;border-radius:16px;box-shadow:0 1px 2px #0f172a0d,0 4px 14px #0f172a0a;border:1px solid #eef1f5}
+.card h3{margin:0 0 10px;font-size:calc(16px * var(--z,1));display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--b);font-weight:700}
+label{font-size:calc(13.5px * var(--z,1));color:var(--mut);display:block;margin-bottom:4px;font-weight:600}
 #noteEd{position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;padding:10px;gap:8px}#noteEd .neTop{display:flex;align-items:center;justify-content:space-between;gap:8px}#noteEd .neTop b{font-size:17px;flex:1}#noteEd .neBtns{display:flex;gap:6px}#noteEd .neBtns .btn{width:auto;padding:10px 16px}#noteEd textarea{flex:1;font-size:21px;line-height:1.6;resize:none}[data-note]{background:#f4f9ff;cursor:pointer}#noteEd{overflow-y:auto}#noteEd #dvN{flex:none;font-size:16px;min-height:80px}
-input,select,textarea{width:100%;font-size:calc(18px * var(--z,1));padding:10px 7px;border:1px solid #bbb;border-radius:8px;background:#fff;font-family:inherit}
-.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-button{font-family:inherit;font-size:calc(17px * var(--z,1));border:0;border-radius:10px;padding:11px;cursor:pointer}
-.btn{background:var(--b);color:#fff;width:100%}
-.btn.g{background:var(--g)}.btn.y{background:#b9770e}.btn.r{background:var(--r)}.btn.l{background:#e8edf3;color:#1f4e78}
-.big{font-size:calc(18px * var(--z,1));padding:15px}
-.now{background:#e6f3ea;color:var(--g);font-weight:bold;width:100%;padding:12px 4px;font-size:calc(15px * var(--z,1))}
-.tm input{text-align:center;font-weight:bold;color:var(--b)}
+input,select,textarea{width:100%;font-size:calc(18px * var(--z,1));padding:11px 10px;border:1.5px solid var(--line);border-radius:12px;background:#f8fafc;font-family:inherit;color:var(--ink);transition:border-color .15s,background .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--b2);background:#fff;box-shadow:0 0 0 3px #14607e22}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+button{font-family:inherit;font-size:calc(17px * var(--z,1));border:0;border-radius:12px;padding:12px;cursor:pointer;font-weight:600;transition:transform .08s,filter .15s}
+button:active{transform:scale(.97);filter:brightness(.95)}
+.btn{background:linear-gradient(135deg,var(--b) 0%,var(--b2) 100%);color:#fff;width:100%;box-shadow:0 2px 6px #0f3d5e33}
+.btn.g{background:linear-gradient(135deg,#15803d,#1f9d55)}.btn.y{background:linear-gradient(135deg,#b45309,#d97706)}.btn.r{background:linear-gradient(135deg,#b91c1c,#dc2626)}
+.btn.l{background:#eaf1f7;color:var(--b);box-shadow:none}
+.big{font-size:calc(18px * var(--z,1));padding:16px;border-radius:14px}
+.now{background:#e7f6ec;color:var(--g);font-weight:700;width:100%;padding:12px 4px;font-size:calc(15px * var(--z,1))}
+.tm input{text-align:center;font-weight:700;color:var(--b)}
 .tm label{text-align:center}
-.mini{font-size:calc(13px * var(--z,1));padding:6px 10px;width:auto}
-.del{background:#fde2e2;color:var(--r)}
+.mini{font-size:calc(13px * var(--z,1));padding:7px 11px;width:auto;border-radius:20px}
+.del{background:#fdecec;color:var(--r)}
 .row{display:flex;gap:8px;align-items:center}
-.list .it{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid #eee;cursor:pointer}
-.st{font-size:calc(14px * var(--z,1));padding:3px 8px;border-radius:10px;white-space:nowrap}
-.st.p{background:#fff3cd;color:#8a6d00}.st.s{background:#e3f0ff;color:#1f4e78}.st.f{background:#e6f3ea;color:var(--g)}
-.alert{margin:10px;padding:10px;border-radius:10px;font-size:14px;line-height:1.7}
-.alert.r{background:#fde2e2;border-right:5px solid var(--r)}.alert.y{background:#fff3cd;border-right:5px solid var(--y)}
-.badge{font-size:calc(12px * var(--z,1));padding:2px 8px;border-radius:10px;background:#fde2e2;color:var(--r);font-weight:bold}
-.badge.y{background:#fff3cd;color:#8a6d00}.badge.g{background:#e6f3ea;color:var(--g)}
-.bar{position:fixed;bottom:0;left:0;right:0;background:#fff;padding:10px;box-shadow:0 -2px 8px #0002;display:flex;gap:8px;z-index:6}
-.muted{color:#666;font-size:calc(15px * var(--z,1))}
+.list .it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 14px;border-bottom:1px solid #f0f3f7;cursor:pointer}
+.list .it:last-child{border-bottom:0}
+.list .it:active{background:#f6f9fc}
+.st{font-size:calc(13px * var(--z,1));padding:4px 10px;border-radius:20px;white-space:nowrap;font-weight:600}
+.st.p{background:#fff4d6;color:#8a6100}.st.s{background:#e4f0fb;color:var(--b)}.st.f{background:#e7f6ec;color:var(--g)}
+.alert{margin:12px;padding:11px 12px;border-radius:14px;font-size:14px;line-height:1.75}
+.alert.r{background:#fdecec;border-right:5px solid var(--r)}.alert.y{background:#fff6dc;border-right:5px solid var(--y)}
+.badge{font-size:calc(12px * var(--z,1));padding:2px 9px;border-radius:20px;background:#fdecec;color:var(--r);font-weight:700}
+.badge.y{background:#fff4d6;color:#8a6100}.badge.g{background:#e7f6ec;color:var(--g)}
+.bar{position:fixed;bottom:0;left:0;right:0;background:#ffffffee;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:10px 10px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px #0f172a14;display:flex;gap:8px;z-index:6;border-radius:18px 18px 0 0}
+.muted{color:var(--mut);font-size:calc(15px * var(--z,1))}
 .ev{border-right:4px solid var(--y)}
 .done{opacity:.75}
-#sigWrap{position:fixed;inset:0;background:#000a;display:none;z-index:20;align-items:center;justify-content:center}
+#sigWrap{position:fixed;inset:0;background:#0f172acc;display:none;z-index:20;align-items:center;justify-content:center}
 #sigBox{max-height:94vh;overflow:auto}
-#sigBox{background:#fff;border-radius:12px;padding:12px;width:94%;max-width:520px}
-#sig{width:100%;height:200px;border:2px dashed #999;border-radius:8px;touch-action:none;background:#fff}
-.toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:10px;z-index:30;font-size:14px;display:none}
+#sigBox{background:#fff;border-radius:18px;padding:14px;width:94%;max-width:520px}
+#sig{width:100%;height:200px;border:2px dashed #94a3b8;border-radius:12px;touch-action:none;background:#fff}
+.toast{position:fixed;top:78px;left:50%;transform:translateX(-50%);background:#0f172aee;color:#fff;padding:11px 18px;border-radius:24px;z-index:30;font-size:14px;display:none;box-shadow:0 6px 20px #0003}
 .center{text-align:center}
 .chk{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px}.chk input{width:auto}
+.hero{text-align:center;padding:26px 14px 6px}.hero .hl{width:84px;height:84px;margin:0 auto 12px;border-radius:24px;background:linear-gradient(135deg,var(--b),var(--b2));display:grid;place-items:center;box-shadow:0 8px 24px #0f3d5e40}
+.hero h1{margin:0;font-size:22px;color:var(--b);letter-spacing:.3px}.hero p{margin:4px 0 0;color:var(--mut);font-size:13.5px}
+.foot{text-align:center;color:#94a3b8;font-size:11.5px;padding:18px 10px 4px}
 body.zbig .g4{grid-template-columns:repeat(2,1fr)}
 body.zbig .g3{grid-template-columns:repeat(2,1fr)}
 </style>
 </head>
 <body>
-<header><div><b>📋 سايت شيت</b><br><small id="who"></small></div><div style="display:flex;gap:6px;align-items:center"><button onclick="zoomUp()" style="background:#ffffff22;color:#fff;padding:5px 10px;font-size:15px">🔍 الخط</button><span class="net" id="net">…</span></div></header>
-<div id="app"></div>
+<header><div class="brand"><span class="logo"><svg width="24" height="24" viewBox="0 0 64 64" fill="none"><g stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 44V30h14l6-8h10"/><ellipse cx="44" cy="30" rx="14" ry="11" transform="rotate(-18 44 30)"/><path d="M36 22l14 16M30 27l12 14"/><path d="M8 44h50"/></g><circle cx="18" cy="48" r="5" fill="#f28c28"/><circle cx="46" cy="48" r="5" fill="#f28c28"/></svg></span><div><b>Ready Mix Management</b><br><small id="who"></small></div></div><div style="display:flex;gap:6px;align-items:center"><button onclick="zoomUp()" style="background:#ffffff22;color:#fff;padding:5px 10px;font-size:15px">🔍 الخط</button><span class="net" id="net">…</span></div></header>
+<div id="app"></div><div class="foot">Ready Mix Management · المالك: م. مصطفى شاكر © 2026</div>
 <div id="sigWrap"><div id="sigBox">
   <h3 style="margin:4px 0 8px">✍️ إمضاء الفني</h3>
   <div class="muted" id="sigWho"></div>
@@ -315,6 +327,7 @@ function render() {
   }
   if (S.mgr && view === 'act') return renderAct();
   if (S.mgr && view === 'mdisp') return renderMDisp();
+  if (S.mgr && view === 'admin') return renderAdmin();
   if (S.role === 'sup') { if (view === 'prod') return renderProd(); if (view === 'silo') return renderSilo(); if (view === 'book') return renderBook(); if (view === 'rep13') return renderProdRep(); if (view === 'pours' || view === 'pour') view = 'home'; return renderSup(); }
   if (view === 'rep' && cur) return renderReport();
   if (view === 'head' && cur) return renderHeader();
@@ -336,7 +349,7 @@ function setApiLink() {
   S.api = v; save(); toast('✅ اتوصل'); render();
 }
 function renderLogin() {
-  document.getElementById('app').innerHTML = '<div class="card"><h3>🔑 دخول الفني</h3><label>الكود اللي إداهولك المدير</label><input id="code" inputmode="numeric" autocomplete="off"><div style="height:10px"></div><button class="btn big" onclick="login()">دخول</button><p class="muted">أول مرة بس محتاج نت. بعد كده التطبيق بيشتغل من غير نت.</p></div>';
+  document.getElementById('app').innerHTML = '<div class="hero"><div class="hl"><svg width="50" height="50" viewBox="0 0 64 64" fill="none"><g stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 44V30h14l6-8h10"/><ellipse cx="44" cy="30" rx="14" ry="11" transform="rotate(-18 44 30)"/><path d="M36 22l14 16M30 27l12 14"/><path d="M8 44h50"/></g><circle cx="18" cy="48" r="5" fill="#f28c28"/><circle cx="46" cy="48" r="5" fill="#f28c28"/></svg></div><h1>Ready Mix Management</h1><p>إدارة الخرسانة الجاهزة — من المحطة للموقع</p></div><div class="card"><h3>🔑 تسجيل الدخول</h3><label>الكود اللي إداهولك المدير</label><input id="code" inputmode="numeric" autocomplete="off"><div style="height:10px"></div><button class="btn big" onclick="login()">دخول</button><p class="muted">أول مرة بس محتاج نت. بعد كده التطبيق بيشتغل من غير نت.</p></div>';
 }
 function login() {
   var c = document.getElementById('code').value.trim();
@@ -1342,7 +1355,7 @@ function dlXlsx(kind, a) {
 // ===================== المدير =====================
 var actItems = null, mdispItems = null, mdispDate = null;
 function mgrBar() {
-  return '<div style="padding:8px 10px 0" class="g2"><button class="btn l" style="background:#efe7fb" onclick="openAct()">📜 سجل النشاط</button><button class="btn l" style="background:#efe7fb" onclick="openMDisp()">🚚 كل خروج اليوم</button></div>';
+  return '<div style="padding:8px 10px 0" class="g2"><button class="btn l" style="background:#efe7fb" onclick="openAct()">📜 سجل النشاط</button><button class="btn l" style="background:#efe7fb" onclick="openMDisp()">🚚 كل خروج اليوم</button></div><div style="padding:8px 10px 0"><button class="btn l" style="background:#e3f1e6;width:100%" onclick="openAdmin()">👥 الفنيين والأكواد · العربيات والسواقين والمضخات</button></div>';
 }
 function openAct() { view = 'act'; actItems = null; renderAct(); api({ action: 'activity', code: S.code }).then(function (r) { actItems = r && r.ok ? r.items : { err: (r && r.error) || 'مشكلة' }; if (view === 'act') renderAct(); }).catch(function () { actItems = { err: 'مشكلة في النت' }; renderAct(); }); }
 function renderAct() {
@@ -1360,6 +1373,78 @@ function renderAct() {
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="openAct()">🔄 تحديث</button><button class="btn l" onclick="view=\'home\';render()">رجوع</button></div>';
   document.getElementById('app').innerHTML = h;
 }
+// ===================== شاشة المدير: الأكواد والقوايم =====================
+var admD = null, admShow = {}, admTab = 'users';
+function openAdmin() { view = 'admin'; admD = null; renderAdmin(); admCall({ op: 'get' }); }
+function admCall(b, msg) {
+  b.action = 'admin'; b.code = S.code;
+  if (msg) toast('⏳ …');
+  return api(b).then(function (r) {
+    if (!r || !r.ok) { toast('❌ ' + ((r && r.error) || 'مشكلة')); return null; }
+    admD = r.data; if (r.data) { S.lists = S.lists || {}; S.lists.trucks = r.data.trucks; S.lists.drivers = r.data.drivers; S.lists.pumps = r.data.pumps; S.lists.operators = r.data.operators; save(); }
+    if (msg) toast('✅ ' + msg); if (view === 'admin') renderAdmin(); return r;
+  }).catch(function () { toast('❌ مشكلة في النت'); return null; });
+}
+function renderAdmin() {
+  var h = '<div class="card"><h3>👥 الأكواد والقوايم</h3><div class="g2">' +
+    '<button class="btn ' + (admTab === 'users' ? '' : 'l') + '" onclick="admTab=\'users\';renderAdmin()">الفنيين والمشرفين</button>' +
+    '<button class="btn ' + (admTab === 'lists' ? '' : 'l') + '" onclick="admTab=\'lists\';renderAdmin()">العربيات والمضخات</button></div></div>';
+  if (!admD) h += '<p class="center muted">…</p>';
+  else if (admTab === 'users') {
+    h += '<div class="card"><h3>➕ فني / مشرف جديد</h3><label>الاسم</label><input id="auName" placeholder="الاسم بالكامل">' +
+      '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option></select></div>' +
+      '<div><label>الكود (اختياري)</label><input id="auCode" inputmode="numeric" placeholder="سيبه فاضي = يتعمل لوحده"></div></div>' +
+      '<div style="height:8px"></div><button class="btn" onclick="admAddUser()">➕ إضافة</button></div>';
+    var grp = { 'مشرف': [], 'فني': [], 'مدير': [] };
+    admD.users.forEach(function (x) { (grp[x.role] || grp['فني']).push(x); });
+    ['مشرف', 'فني'].forEach(function (g) {
+      h += '<div class="card list" style="padding:0"><h3 style="padding:10px 10px 0">' + (g === 'مشرف' ? '🧑‍💼 المشرفين' : '👷 الفنيين') + ' (' + grp[g].filter(function (x) { return x.status === 'فعال'; }).length + ' فعال)</h3>' +
+        grp[g].map(function (x) {
+          var off = x.status === 'موقوف', k = esc(x.name);
+          return '<div class="it" style="' + (off ? 'opacity:.55' : '') + '"><div><b>' + k + '</b>' + (off ? ' <span style="color:#c0392b">⛔ موقوف</span>' : '') +
+            '<br><span class="muted">الكود: <span dir="ltr">' + (admShow[x.name] ? esc(x.code) : '••••••') + '</span></span> <button class="btn l mini" onclick="admShow[this.dataset.n]=!admShow[this.dataset.n];renderAdmin()" data-n="' + k + '">👁</button></div>' +
+            '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">' +
+            '<button class="btn l mini" data-n="' + k + '" onclick="admNewCode(this.dataset.n)">🔑 كود جديد</button>' +
+            '<button class="btn l mini" data-n="' + k + '" onclick="admToggle(this.dataset.n,' + (off ? "'فعال'" : "'موقوف'") + ')">' + (off ? '✅ تفعيل' : '⛔ إيقاف') + '</button></div></div>';
+        }).join('') + (grp[g].length ? '' : '<p class="muted" style="padding:10px">مفيش</p>') + '</div>';
+    });
+    h += '<p class="muted center" style="padding:0 10px">⚠️ متصوّرش الشاشة دي والأكواد ظاهرة. لما فني يمشي: «⛔ إيقاف» — كوده يبطل على طول.</p>';
+  } else {
+    var sec = function (kind, title, items, extra) {
+      return '<div class="card"><h3>' + title + ' (' + items.length + ')</h3><div class="g2"><input id="al_' + kind + '" placeholder="' + (kind === 'truck' ? 'رقم العربية (مثلاً T130)' : 'اكتب هنا') + '">' + (extra || '<div></div>') + '</div>' +
+        '<div style="height:6px"></div><button class="btn l" onclick="admAddList(\'' + kind + '\')">➕ إضافة</button><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' +
+        items.map(function (v) { var t = typeof v === 'object' ? v.t : v, lab = typeof v === 'object' ? (v.t + (v.d ? ' — ' + v.d : '')) : v;
+          return '<span style="background:#f2f4f7;border-radius:14px;padding:5px 10px;font-size:14px">' + esc(lab) + ' <a href="javascript:void 0" style="color:#c0392b;text-decoration:none" data-v="' + esc(t) + '" onclick="admDelList(\'' + kind + '\',this.dataset.v)">✕</a></span>'; }).join('') + '</div></div>';
+    };
+    h += sec('truck', '🚚 العربيات (والسواق بتاعها)', admD.trucks, '<input id="al_truckd" placeholder="السواق (اختياري)" list="al_dl"><datalist id="al_dl">' + admD.drivers.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist>') +
+      sec('driver', '🧑‍✈️ السواقين', admD.drivers) + sec('pump', '🏗 المضخات', admD.pumps) + sec('operator', '👨‍🔧 المشغلين', admD.operators);
+    h += '<p class="muted center" style="padding:0 10px">عشان تغيّر سواق عربية: اكتب رقم العربية واسم السواق الجديد ودوس إضافة.</p>';
+  }
+  h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="admCall({op:\'get\'})">🔄 تحديث</button><button class="btn l" onclick="view=\'home\';render()">رجوع</button></div>';
+  document.getElementById('app').innerHTML = h;
+}
+function admAddUser() {
+  var n = document.getElementById('auName').value.trim(), r = document.getElementById('auRole').value, c = document.getElementById('auCode').value.trim();
+  if (n.length < 3) return toast('اكتب الاسم');
+  admCall({ op: 'useradd', name: n, role: r, ucode: c }).then(function (x) {
+    if (x && x.code) { admShow[x.name] = true; renderAdmin(); alert('✅ اتضاف ' + x.name + '\n\nالكود بتاعه: ' + x.code + '\n\nابعتهوله في رسالة خاصة — متبعتوش في جروب.'); }
+  });
+}
+function admNewCode(n) {
+  if (!confirm('تعمل كود جديد لـ ' + n + '؟\nالكود القديم هيبطل على طول، ولازم تبعتله الجديد.')) return;
+  admCall({ op: 'userset', name: n, newCode: 1 }).then(function (x) { if (x && x.code) { admShow[n] = true; renderAdmin(); alert('🔑 الكود الجديد لـ ' + n + ': ' + x.code); } });
+}
+function admToggle(n, st) {
+  if (st === 'موقوف' && !confirm('توقف ' + n + '؟ مش هيقدر يدخل التطبيق خالص.')) return;
+  admCall({ op: 'userset', name: n, status: st }, st === 'موقوف' ? 'اتوقف' : 'اتفعّل');
+}
+function admAddList(kind) {
+  var el = document.getElementById('al_' + kind), v = el.value.trim(); if (!v) return toast('اكتب الأول');
+  var b = { op: 'listadd', kind: kind, value: v };
+  if (kind === 'truck') b.driver = document.getElementById('al_truckd').value.trim();
+  admCall(b, 'اتضاف');
+}
+function admDelList(kind, v) { if (!confirm('تشيل «' + v + '» من القايمة؟')) return; admCall({ op: 'listdel', kind: kind, value: v }, 'اتشال'); }
 function openMDisp() { view = 'mdisp'; mdispDate = mdispDate || today(); loadMDisp(); }
 function loadMDisp() {
   mdispItems = null; renderMDisp();
@@ -1891,9 +1976,9 @@ function saveDispatch() {
   if (um && String(f.grade) !== um && !f.mixOk && !confirm('⚠️ ' + f.client + ' آخر مرة خد خلطة ' + mixLab(um) + '\nوانت مختار ' + mixLab(f.grade) + '\n\nمتأكد إن العربية دي اتعبّت ' + mixLab(f.grade) + '؟')) return;
   if (um && String(f.grade) !== um) f.mixOk = 1;
   if (!S.disp.some(function (x) { return x.id === f.id; }) && !f.cancelled && f.exit) {
-    var tn = String(f.truck).replace(/\s/g, '').toUpperCase(), fe = hm2m(f.exit);
-    var dupD = (S.dispToday || []).concat(S.disp || []).filter(function (x) { return x.id !== f.id && !x.cancelled && x.status !== 'ملغية' && String(x.truck || '').replace(/\s/g, '').toUpperCase() === tn && x.exit && Math.abs(hm2m(x.exit) - fe) <= 15; })[0];
-    if (dupD) return alert('⚠️ العربية ' + f.truck + ' متسجلة خروجها ' + dupD.exit + (dupD.by ? ' (' + dupD.by + ')' : '') + '\nمش هتتسجل مرتين. لو عايز تعدّل بياناتها افتحها من القايمة.');
+    var tn = String(f.truck).replace(/\s/g, '').toUpperCase(), absM = function (d) { var m = hm2m(d.exit), t = Date.parse((d.date || today()) + 'T00:00:00Z'); return m === null || isNaN(t) ? null : t / 60000 + m; }, fe = absM(f);
+    var dupD = (S.dispToday || []).concat(S.disp || []).filter(function (x) { return x.id !== f.id && !x.cancelled && x.status !== 'ملغية' && String(x.truck || '').replace(/\s/g, '').toUpperCase() === tn && x.exit && fe !== null && absM(x) !== null && Math.abs(absM(x) - fe) <= 15; })[0];
+    if (dupD) return alert('⚠️ العربية ' + f.truck + ' متسجلة خروجها ' + (dupD.date && dupD.date !== f.date ? dupD.date.slice(5).split('-').reverse().join('/') + ' ' : '') + dupD.exit + (dupD.by ? ' (' + dupD.by + ')' : '') + '\nمش هتتسجل مرتين. لو عايز تعدّل بياناتها افتحها من القايمة.');
   }
   if (f.client) { S.modeMem = S.modeMem || {}; S.modeMem[f.client + '|' + (f.site || '')] = { notech: !!f.notech, method: f.method, pump: f.pump }; }
   f.synced = false;
@@ -1992,7 +2077,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v94', updShown = false;
+var APP_V = 'site-sheet-v97', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
