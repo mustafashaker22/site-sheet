@@ -821,6 +821,7 @@ function renderLeft() {
   function inp(k, lab, attrs) { return '<div><label>' + lab + '</label><input value="' + esc(f[k]) + '" oninput="leftForm[\'' + k + '\']=this.value" ' + (attrs || '') + '></div>'; }
   document.getElementById('app').innerHTML = '<div class="card"><h3>↩ الباقي من عربية ' + esc(r.truck || (f.i + 1)) + ' لعميل تاني</h3>' +
     '<p class="muted">هيتسجل سطر هنا في صبة ' + esc(cur.data.header.client) + '، وهيتفتح سايت شيت جديد للعميل التاني فيه العربية دي.</p>' +
+    '<div class="alert y" style="margin:6px 0">⚠️ كمية العربية دي هنا (' + esc(r.qty_m3 || '') + ' م³) <b>سيبها زي البون — الحمولة كلها</b>. البرنامج بيطرح الباقي لوحده.<br>الطلب بيروح للمشرف يوافق، وبعدها الخروج يتقسم على الموقعين. <b>مفيش بون جديد</b>.</div>' +
     clientSelects(f.client, f.site, 'pickLeft') +
     '<div class="g2" style="margin-top:8px">' + inp('qty', 'الكمية الباقية م³', 'inputmode="decimal"') + inp('element', 'العنصر') +
     inp('grade_strength', 'الإجهاد', 'inputmode="numeric"') + inp('cement_content', 'الأسمنت', 'inputmode="numeric"') + '</div></div>' +
@@ -840,7 +841,7 @@ function saveLeft() {
     header: { date: today(), technician: S.name, pour_method: src.pour_method || 'مضخة', client: f.client, site: f.site || null, element: f.element || null,
       grade_strength: Number(f.grade_strength) || f.grade_strength || null, cement_content: Number(f.cement_content) || f.cement_content || null },
     rows: [{ truck: r.truck || null, driver: r.driver || null, qty_m3: q, exit: r.end || nowHM(), slump: null, additive_l: null,
-      note: 'باقي من صبة ' + (src.client || '') + (src.site ? ' — ' + src.site : '') }],
+      note: 'باقي من صبة ' + (src.client || '') + (src.site ? ' — ' + src.site : ''), left: 1, left_from: src.client || '', left_exit: r.exit || '' }],
     events: [], footer: {} } };
   S.order.push(id); save();
   var go = confirm('✅ اتسجل.\nتفتح السايت شيت الجديد بتاع ' + f.client + ' دلوقتي؟\n(لو لأ، هتلاقيه في الرئيسية)');
@@ -1420,7 +1421,9 @@ function renderAdmin() {
           return '<span style="background:#f2f4f7;border-radius:14px;padding:5px 10px;font-size:14px">' + esc(lab) + ' <a href="javascript:void 0" style="color:#c0392b;text-decoration:none" data-v="' + esc(t) + '" onclick="admDelList(\'' + kind + '\',this.dataset.v)">✕</a></span>'; }).join('') + '</div></div>';
     };
     h += sec('truck', '🚚 العربيات (والسواق بتاعها)', admD.trucks, '<input id="al_truckd" placeholder="السواق (اختياري)" list="al_dl"><datalist id="al_dl">' + admD.drivers.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist>') +
-      sec('driver', '🧑‍✈️ السواقين', admD.drivers) + sec('pump', '🏗 المضخات', admD.pumps) + sec('operator', '👨‍🔧 المشغلين', admD.operators);
+      sec('driver', '🧑‍✈️ السواقين', admD.drivers) + sec('pump', '🏗 المضخات', admD.pumps) + sec('operator', '👨‍🔧 المشغلين', admD.operators) +
+      '<div class="card"><h3>🧴 أنواع الإضافات (' + (admD.admtypes || []).length + ')</h3><p class="muted" style="margin:0 0 8px">النوع اللي مش موجود في المحطة (اتكتب غلط) شيله بـ ✕ — عشان محدش يختاره تاني.</p><div style="display:flex;flex-wrap:wrap;gap:6px">' +
+      (admD.admtypes || []).map(function (t) { return '<span style="background:#f2f4f7;border-radius:14px;padding:5px 10px;font-size:14px">' + esc(t) + ' <a href="javascript:void 0" style="color:#c0392b;text-decoration:none" data-v="' + esc(t) + '" onclick="admDelType(this.dataset.v)">✕</a></span>'; }).join('') + '</div></div>';
     h += '<p class="muted center" style="padding:0 10px">عشان تغيّر سواق عربية: اكتب رقم العربية واسم السواق الجديد ودوس إضافة.</p>';
   }
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="admCall({op:\'get\'})">🔄 تحديث</button><button class="btn l" onclick="view=\'home\';render()">رجوع</button></div>';
@@ -1447,6 +1450,7 @@ function admAddList(kind) {
   if (kind === 'truck') b.driver = document.getElementById('al_truckd').value.trim();
   admCall(b, 'اتضاف');
 }
+function admDelType(v) { if (!confirm('تشيل نوع الإضافة «' + v + '» من القايمة؟\n(الحركات القديمة مش هتتمسح — بس مش هيظهر في الاختيارات)')) return; admCall({ op: 'admtdel', value: v }, 'اتشال'); }
 function admDelList(kind, v) { if (!confirm('تشيل «' + v + '» من القايمة؟')) return; admCall({ op: 'listdel', kind: kind, value: v }, 'اتشال'); }
 function openMDisp() { view = 'mdisp'; mdispDate = mdispDate || today(); loadMDisp(); }
 function loadMDisp() {
@@ -1761,6 +1765,7 @@ function syncDispatch(force) {
 }
 function renderSup() {
   if (supForm) return renderSupForm();
+  setTimeout(function () { try { pullCurSilo(); } catch (e) {} }, 300);
   var h = '<div style="padding:10px 10px 0"><button class="btn l" style="width:100%;background:#fff4e5;color:#8a4b00" onclick="siloSwitch()">🏭 شغالين من سايلو <b>' + esc((S.curSilo && S.curSilo.s) || '—') + '</b> · 🔄 تغيير السايلو</button></div>' +
     '<div style="padding:10px" class="g2"><button class="btn g big" onclick="newDispatch()">🚚 خروج عربية جديدة</button><button class="btn big" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div>' +
     '<div style="padding:0 10px" class="g3"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button></div>' + siloCards(true);
@@ -1774,6 +1779,9 @@ function renderSup() {
   }).join('') + '<div class="muted" style="margin-top:4px">لو رقم العربية أو الوقت غلط عند الفني، كلّمه يصحّحه وهتختفي من هنا.</div></div>' + h;
   var dq = S.divq || [];
   if (dq.length) h = '<div class="card" style="border:2px solid #8e44ad;background:#faf5fd"><b>🔀 طلبات تحويل محتاجة موافقتك:</b>' + dq.map(function (e, i) {
+    if (e.kind === 'part') return '<div style="padding:6px 0;border-bottom:1px solid #e3d3ee"><b>' + esc(e.truck) + ' خروج ' + esc(e.exit) + '</b> · ' + esc(e.qty || '') + ' م³ — <b>باقي حمولة</b><br>اتصب ' + esc(Math.max(0, (+e.qty || 0) - (+e.part || 0))) + ' م³ في «' + esc(e.from) + '» والباقي <b>' + esc(e.part) + ' م³ ← «' + esc(e.to) + '»</b>' + (e.toSite ? ' — ' + esc(e.toSite) : '') + (e.at2 ? ' الساعة ' + esc(e.at2) : '') +
+      '<br><span class="muted">الفني: ' + esc(e.tech || '') + ' · صبة #' + esc(e.sid) + ' · الخروج هيتقسم ومش هيتعمل بون جديد</span>' +
+      '<div class="g2" style="margin-top:6px"><button class="btn g" onclick="divOk(' + i + ',1)">✅ وافق</button><button class="btn l" onclick="divOk(' + i + ',0)">❌ رفض</button></div></div>';
     return '<div style="padding:6px 0;border-bottom:1px solid #e3d3ee"><b>' + esc(e.truck) + ' خروج ' + esc(e.exit) + '</b> · ' + esc(e.qty || '') + ' م³<br>من «' + esc(e.from) + '» ← <b>«' + esc(e.to) + '»</b>' + (e.toSite ? ' — ' + esc(e.toSite) : '') + (e.at2 ? ' الساعة ' + esc(e.at2) : '') +
       (e.note ? '<br><span class="muted">' + esc(e.note) + '</span>' : '') + '<br><span class="muted">الفني: ' + esc(e.tech || '') + ' · صبة #' + esc(e.sid) + '</span>' +
       '<div class="g2" style="margin-top:6px"><button class="btn g" onclick="divOk(' + i + ',1)">✅ وافق</button><button class="btn l" onclick="divOk(' + i + ',0)">❌ رفض</button></div></div>';
@@ -1906,20 +1914,23 @@ function renderSiloSwitch() {
       '<p style="margin:8px 0 0;font-weight:700;color:' + (n ? '#8a4b00' : '#64748b') + '">' + (n ? n + ' عربية النهارده على سايلو ' + esc(swF.from) + ' من ' + esc(swF.since) + ' هتتنقل لسايلو ' + esc(swF.to || '؟') : 'مفيش عربيات تتنقل') + '</p>' : '') +
     '</div><div class="bar"><button class="btn l" style="width:32%" onclick="swF=null;render()">رجوع</button><button class="btn g" onclick="siloSwitchGo()">✅ تمام</button></div>';
 }
+var swBusy = false;
 function siloSwitchGo() {
+  if (swBusy) return toast('⏳ لسه بيتحفظ… استنى');
   if (!swF.to) return toast('اختار السايلو');
   if (!navigator.onLine) return toast('محتاج نت');
   var n = swCount();
   if (n && !confirm(n + ' عربية النهارده متسجلة على سايلو ' + swF.from + ' من الساعة ' + swF.since + ' هتتنقل لسايلو ' + swF.to + '.\nموافق؟')) return;
   var b = { action: 'silomove', code: S.code, to: swF.to };
   if (n) { b.from = swF.from; b.since = swF.since; b.date = today(); }
-  toast('⏳ …');
+  toast('⏳ بيتحفظ… (ممكن ياخد نص دقيقة)'); swBusy = true;
   api(b).then(function (r) {
+    swBusy = false;
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
-    S.curSilo = r.curSilo; if (r.today) S.dispToday = r.today; if (r.silos) S.siloSt = r.silos; save(); swF = null; render();
+    S.curSilo = r.curSilo; curSiloAt = Date.now(); if (r.today) S.dispToday = r.today; if (r.silos) S.siloSt = r.silos; save(); swF = null; render();
     var ad = r.adj && r.adj.added && r.adj.added.length ? '\n\n🧪 اتضاف سطر تعديل في QC-F-25 لـ: ' + r.adj.added.join('، ') + '\n(مكتوب فيه التعديل من أنهي عربية)' : '';
     if (ad || (r.adj && r.adj.full && r.adj.full.length)) alert('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : '') + ad + (r.adj && r.adj.full && r.adj.full.length ? '\n\n⚠️ مقدرتش أضيف تعديل لـ ' + r.adj.full.join('، ') + ' — عندهم 3 تعديلات.' : '')); else toast('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : ''));
-  }).catch(function () { toast('❌ مشكلة في النت'); });
+  }).catch(function () { swBusy = false; toast('❌ مشكلة في النت'); });
 }
 function newDispatch() {
   var last = S.disp[S.disp.length - 1] || {};
@@ -1944,14 +1955,16 @@ function saveShifts() {
 function divOk(i, ok) {
   var e = (S.divq || [])[i]; if (!e) return;
   var why = '';
-  if (ok) { if (!confirm(e.truck + ' (خروج ' + e.exit + ') هتتحسب على «' + e.to + '» بدل «' + e.from + '». موافق؟')) return; }
+  var part = e.kind === 'part', keep = Math.max(0, (+e.qty || 0) - (+e.part || 0));
+  if (ok) { if (!confirm(part ? e.truck + ' (خروج ' + e.exit + ', ' + e.qty + ' م³) هتتقسم:\n' + keep + ' م³ «' + e.from + '»\n' + e.part + ' م³ «' + e.to + '»\nموافق؟' : e.truck + ' (خروج ' + e.exit + ') هتتحسب على «' + e.to + '» بدل «' + e.from + '». موافق؟')) return; }
   else { why = prompt('سبب الرفض (هيوصل للفني):', ''); if (why === null) return; }
   if (!navigator.onLine) return toast('محتاج نت');
   toast('⏳ …');
   api({ action: 'divok', code: S.code, key: e.key, ok: !!ok, why: why }).then(function (r) {
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
-    if (ok) S.disp.forEach(function (x) { if (x.id === e.key) { x.client = e.to; if (e.toSite) x.site = e.toSite; } });
-    S.dispToday = r.today || S.dispToday; S.divq = r.divq || []; save(); toast(ok ? '✅ اتحولت' : '❌ اترفض واتبلّغ الفني'); render();
+    if (ok && part) S.disp.forEach(function (x) { if (x.id === e.disp) x.qty_m3 = keep; });
+    else if (ok) S.disp.forEach(function (x) { if (x.id === e.key) { x.client = e.to; if (e.toSite) x.site = e.toSite; } });
+    S.dispToday = r.today || S.dispToday; S.divq = r.divq || []; save(); toast(ok ? (part ? '✅ الخروج اتقسم' : '✅ اتحولت') : '❌ اترفض واتبلّغ الفني'); render();
   }).catch(function () { toast('مشكلة في النت'); });
 }
 function fixWc(id, fix) {
@@ -2035,6 +2048,8 @@ function saveDispatch() {
     var tn = String(f.truck).replace(/\s/g, '').toUpperCase(), absM = function (d) { var m = hm2m(d.exit), t = Date.parse((d.date || today()) + 'T00:00:00Z'); return m === null || isNaN(t) ? null : t / 60000 + m; }, fe = absM(f);
     var dupD = (S.dispToday || []).concat(S.disp || []).filter(function (x) { return x.id !== f.id && !x.cancelled && x.status !== 'ملغية' && String(x.truck || '').replace(/\s/g, '').toUpperCase() === tn && x.exit && fe !== null && absM(x) !== null && Math.abs(absM(x) - fe) <= 15; })[0];
     if (dupD) return alert('⚠️ العربية ' + f.truck + ' متسجلة خروجها ' + (dupD.date && dupD.date !== f.date ? dupD.date.slice(5).split('-').reverse().join('/') + ' ' : '') + dupD.exit + (dupD.by ? ' (' + dupD.by + ')' : '') + '\nمش هتتسجل مرتين. لو عايز تعدّل بياناتها افتحها من القايمة.');
+    var nearD = (S.dispToday || []).concat(S.disp || []).filter(function (x) { if (x.id === f.id || x.cancelled || x.status === 'ملغية' || String(x.truck || '').replace(/\s/g, '').toUpperCase() !== tn || !x.exit || fe === null || absM(x) === null) return false; var df = fe - absM(x); return df > 15 && df <= 90; })[0];
+    if (nearD && !confirm('⚠️ العربية ' + f.truck + ' خارجة ' + nearD.exit + ' لـ «' + (nearD.client || '') + '» من أقل من ساعة ونص.\n\nلو دي باقي نفس الحمولة راحت موقع تاني: متعملش بون جديد — الفني يسجّل «↩ الباقي لعميل تاني» وانت توافق، والخروج يتقسم لوحده.\n\nدي حمولة جديدة فعلاً (رجعت المحطة واتعبّت)؟')) return;
   }
   if (f.client) { S.modeMem = S.modeMem || {}; S.modeMem[f.client + '|' + (f.site || '')] = { notech: !!f.notech, method: f.method, pump: f.pump }; }
   f.synced = false;
@@ -2134,7 +2149,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v102', updShown = false;
+var APP_V = 'site-sheet-v105', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
