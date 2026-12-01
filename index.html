@@ -358,7 +358,7 @@ function login() {
   toast('⏳ بيتأكد…');
   api({ action: 'login', code: c }).then(function (r) {
     if (!r.ok) return toast('❌ ' + (r.error || 'الكود غلط'));
-    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; if (r.shiftInfo) S.shiftInfo = r.shiftInfo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); syncAll(true); restoreMine(true);
+    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; if (r.shiftInfo) S.shiftInfo = r.shiftInfo; if (r.curSilo !== undefined) S.curSilo = r.curSilo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); syncAll(true); restoreMine(true);
   }).catch(function () { toast('❌ مقدرتش أوصل للسيرفر'); });
 }
 /** عربية جديدة خرجت للفني: صوت/اهتزاز + إشعار على الموبايل */
@@ -416,7 +416,7 @@ function renderHome() {
 function refreshLists() {
   if (!navigator.onLine) return toast('مفيش نت');
   toast('⏳ بيحدّث…');
-  api({ action: 'login', code: S.code }).then(function (r) { if (r.ok) { S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; save(); toast('✅ القوايم اتحدثت'); } }).catch(function () {});
+  api({ action: 'login', code: S.code }).then(function (r) { if (r.ok) { if (r.curSilo !== undefined) S.curSilo = r.curSilo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; save(); toast('✅ القوايم اتحدثت'); } }).catch(function () {});
   syncAll(true); restoreMine(false);
 }
 /** الفني دخل من موبايل تاني: نرجّعله صباته الشغالة من السيرفر */
@@ -1172,7 +1172,7 @@ function mixBy(code) { return (S.mixes || []).filter(function (m) { return m.cod
 function newProd() {
   var last = (S.prod || [])[S.prod ? S.prod.length - 1 : 0] || {};
   var sm = (S.silos || {})[last.silo] || {};
-  prodForm = { id: uid(), ts: Date.now(), date: today(), time: nowHM(), adj: 0, client: '', site: '', mix: '', cement_type: sm.cement_type || last.cement_type || '', silo: last.silo || '', source: sm.source || last.source || '', s_station: '', s_site: '', note: '' };
+  prodForm = { id: uid(), ts: Date.now(), date: today(), time: nowHM(), adj: 0, client: '', site: '', mix: '', cement_type: sm.cement_type || last.cement_type || '', silo: (S.curSilo && S.curSilo.s) || last.silo || '', source: sm.source || last.source || '', s_station: '', s_site: '', note: '' };
   renderProd();
 }
 function newAdj(pid) {
@@ -1237,15 +1237,18 @@ function siloLocal(n) {
   S.disp.filter(function (d) { return !d.synced && !d.cancelled && String(d.silo || '') === String(n); }).forEach(function (d) {
     var t = (+d.qty_m3 || 0) * kgOf(d.grade) / 1000;
     while (t > 1e-9 && st.layers.length) { var l = st.layers[0], x = Math.min(l.tons, t); l.tons -= x; t -= x; if (l.tons <= 1e-6) st.layers.shift(); }
+    if (t > 1e-9) st.short = (+st.short || 0) + t;
   });
   st.layers.forEach(function (l) { l.tons = Math.round(l.tons * 10) / 10; l.m3 = Math.floor(l.tons * 1000 / (st.kg || 400)); });
-  st.total = Math.round(st.layers.reduce(function (a, l) { return a + l.tons; }, 0) * 10) / 10;
+  st.short = Math.round((+st.short || 0) * 10) / 10;
+  st.total = Math.round((st.layers.reduce(function (a, l) { return a + l.tons; }, 0) - st.short) * 10) / 10;
   var c = st.layers[0], nx = st.layers[1]; st.change = !!(c && nx && (c.type !== nx.type || c.source !== nx.source));
   return st;
 }
 function lname(l) { return esc((l.source || '') + (l.type ? ' ' + l.type : '')) || '؟'; }
 function siloLine(st) {
   var c = st.layers[0], nx = st.layers[1], warn = +S.siloWarn || 5;
+  if (!c && st.short > 0) return '<div style="background:#fdecea;border-right:5px solid #c0392b;padding:6px"><b>سايلو ' + esc(st.silo) + ':</b> <b style="color:#c0392b"><span style="unicode-bidi:isolate;direction:ltr;display:inline-block">-' + st.short + '</span> طن</b><br><span style="font-size:13px">❗ العربيات المكتوب عليها سايلو ' + esc(st.silo) + ' خدت أسمنت أكتر من رصيده بـ ' + st.short + ' طن. يا إما فيه استلام متسجلش، يا إما عربيات اتعبّت من سايلو تاني ومكتوب عليها ' + esc(st.silo) + ' — راجع خانة السايلو.</span></div>';
   if (!c) return '<b>سايلو ' + esc(st.silo) + ':</b> <span style="color:#c0392b">فاضي / مفيش رصيد متسجل</span>';
   var hot = st.change && c.tons <= warn;
   return '<div style="' + (hot ? 'background:#fdecea;border-right:5px solid #c0392b;padding:6px' : '') + '"><b>سايلو ' + esc(st.silo) + ':</b> ' + lname(c) + ' — باقي ' + c.tons + ' طن (~' + c.m3 + ' م³)' +
@@ -1262,7 +1265,7 @@ function dispSiloNote(f) {
   var st = siloLocal(f.silo); if (!st) return '<p class="muted" style="margin:4px 0">سايلو ' + esc(f.silo) + ' مفيهوش رصيد متسجل.</p>';
   var editing = S.disp.some(function (x) { return x.id === f.id && !x.synced; });
   var need = editing ? 0 : (+f.qty_m3 || 0) * kgOf(f.grade) / 1000, c = st.layers[0];
-  if (!c) return '<p style="color:#c0392b;margin:4px 0">⚠️ سايلو ' + esc(f.silo) + ' رصيده خلص حسب الحساب — اعمل جرد.</p>';
+  if (!c) return '<p style="color:#c0392b;margin:4px 0">⚠️ سايلو ' + esc(f.silo) + ' رصيده خلص' + (st.short > 0 ? ' — وبالسالب <b><span style="unicode-bidi:isolate;direction:ltr;display:inline-block">-' + st.short + '</span> طن</b>' : '') + '. متأكد إن العربية دي من سايلو ' + esc(f.silo) + '؟ لو أيوه يبقى فيه استلام متسجلش.</p>';
   if (st.change && need > c.tons + 0.05) return '<p style="background:#fdecea;padding:6px;margin:4px 0"><b>🔄 العربية دي هتبقى خليط:</b> ' + c.tons + ' طن ' + lname(c) + ' + ' + Math.round((need - c.tons) * 10) / 10 + ' طن ' + lname(st.layers[1]) + '. بلّغ فني الموقع إن الأسمنت اتغير.</p>';
   return '<p class="muted" style="margin:4px 0">الأسمنت: ' + lname(c) + ' — باقي بعد العربية دي ~' + Math.max(0, Math.round((c.tons - need) * 10) / 10) + ' طن' + (st.change ? ' وبعدها ' + lname(st.layers[1]) : '') + '</p>';
 }
@@ -1752,13 +1755,14 @@ function syncDispatch(force) {
   api({ action: 'dispatch', code: S.code, items: pend }).then(function (res) {
     syncing = false;
     if (S.disp.some(function (d) { return !d.synced && pend.indexOf(d) < 0; })) setTimeout(function () { syncDispatch(false); }, 300);
-    if (res && res.ok) { pend.forEach(function (d) { d.synced = true; }); if (res.dups && res.dups.length) { var dd = pend.filter(function (d) { return res.dups.some(function (x) { return x.indexOf((d.truck || '') + ' ' + (d.exit || '')) === 0; }); }).map(function (d) { return d.id; }); S.disp = S.disp.filter(function (d) { return dd.indexOf(d.id) < 0; }); alert('⚠️ متسجلة قبل كده — مااتضافتش تاني:\n' + res.dups.join('\n')); } S.dispToday = res.today || []; S.nodisp = res.nodisp || []; S.divq = res.divq || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
+    if (res && res.ok) { pend.forEach(function (d) { d.synced = true; }); if (res.curSilo !== undefined) S.curSilo = res.curSilo; if (res.dups && res.dups.length) { var dd = pend.filter(function (d) { return res.dups.some(function (x) { return x.indexOf((d.truck || '') + ' ' + (d.exit || '')) === 0; }); }).map(function (d) { return d.id; }); S.disp = S.disp.filter(function (d) { return dd.indexOf(d.id) < 0; }); alert('⚠️ متسجلة قبل كده — مااتضافتش تاني:\n' + res.dups.join('\n')); } S.dispToday = res.today || []; S.nodisp = res.nodisp || []; S.divq = res.divq || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
     else toast('⚠️ ' + ((res && res.error) || 'مشكلة في الإرسال'));
   }).catch(function () { syncing = false; setNet(); });
 }
 function renderSup() {
   if (supForm) return renderSupForm();
-  var h = '<div style="padding:10px" class="g2"><button class="btn g big" onclick="newDispatch()">🚚 خروج عربية جديدة</button><button class="btn big" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div>' +
+  var h = '<div style="padding:10px 10px 0"><button class="btn l" style="width:100%;background:#fff4e5;color:#8a4b00" onclick="siloSwitch()">🏭 شغالين من سايلو <b>' + esc((S.curSilo && S.curSilo.s) || '—') + '</b> · 🔄 تغيير السايلو</button></div>' +
+    '<div style="padding:10px" class="g2"><button class="btn g big" onclick="newDispatch()">🚚 خروج عربية جديدة</button><button class="btn big" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div>' +
     '<div style="padding:0 10px" class="g3"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button></div>' + siloCards(true);
   if (S.mgr) h = mgrBar() + h;
   var srv = {}; S.dispToday.forEach(function (d) { srv[d.id] = d; });
@@ -1866,9 +1870,48 @@ function nodAdd(i) {
   supForm.grade = mm ? mm.code : (usualMix(e.client, e.site) || supForm.grade);
   render(); toast('اتملت من السايت شيت — راجع الخلطة والكمية واحفظ');
 }
+// ===================== تغيير السايلو: مرة واحدة بدل كل عربية =====================
+var swF = null;
+function siloSwitch() {
+  var cur = (S.curSilo && S.curSilo.s) || '';
+  var used = {}; (S.dispToday || []).forEach(function (d) { if (d.silo && d.status !== 'ملغية') used[d.silo] = (used[d.silo] || 0) + 1; });
+  var from = Object.keys(used).sort(function (a, b) { return used[b] - used[a]; })[0] || cur;
+  swF = { to: '', from: from, since: '00:00', fix: false };
+  renderSiloSwitch();
+}
+function swCount() {
+  if (!swF.fix || !swF.from) return 0;
+  return (S.dispToday || []).filter(function (d) { return d.status !== 'ملغية' && String(d.silo || '') === String(swF.from) && String(d.exit || '00:00') >= (swF.since || '00:00'); }).length;
+}
+function renderSiloSwitch() {
+  var silos = (S.siloSt || []).map(function (x) { return String(x.silo); }); if (!silos.length) silos = ['1', '2', '3'];
+  var opt = function (sel) { return silos.map(function (x) { return '<option' + (x === String(sel) ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); };
+  var n = swCount();
+  document.getElementById('app').innerHTML = '<div class="card"><h3>🔄 تغيير السايلو</h3><p class="muted">اختار السايلو اللي المحطة بتعبّي منه دلوقتي — كل العربيات الجديدة هتتكتب عليه لوحدها (لكل المشرفين).</p>' +
+    '<label>شغالين دلوقتي من سايلو</label><select onchange="swF.to=this.value;renderSiloSwitch()"><option value="">— اختار —</option>' + opt(swF.to) + '</select>' +
+    '<label class="chk" style="margin-top:14px"><input type="checkbox" ' + (swF.fix ? 'checked' : '') + ' onchange="swF.fix=this.checked;renderSiloSwitch()"> وكمان صحّح عربيات النهارده اللي اتسجلت على سايلو غلط</label>' +
+    (swF.fix ? '<div class="g2" style="margin-top:8px"><div><label>المتسجلة على سايلو</label><select onchange="swF.from=this.value;renderSiloSwitch()">' + opt(swF.from) + '</select></div>' +
+      '<div class="tm"><label>من الساعة</label><input type="text" inputmode="numeric" maxlength="5" data-t value="' + esc(swF.since) + '" onchange="swF.since=fixT(this.value)||\'00:00\';renderSiloSwitch()"></div></div>' +
+      '<p style="margin:8px 0 0;font-weight:700;color:' + (n ? '#8a4b00' : '#64748b') + '">' + (n ? n + ' عربية النهارده على سايلو ' + esc(swF.from) + ' من ' + esc(swF.since) + ' هتتنقل لسايلو ' + esc(swF.to || '؟') : 'مفيش عربيات تتنقل') + '</p>' : '') +
+    '</div><div class="bar"><button class="btn l" style="width:32%" onclick="swF=null;render()">رجوع</button><button class="btn g" onclick="siloSwitchGo()">✅ تمام</button></div>';
+}
+function siloSwitchGo() {
+  if (!swF.to) return toast('اختار السايلو');
+  if (!navigator.onLine) return toast('محتاج نت');
+  var n = swCount();
+  if (n && !confirm(n + ' عربية النهارده متسجلة على سايلو ' + swF.from + ' من الساعة ' + swF.since + ' هتتنقل لسايلو ' + swF.to + '.\nموافق؟')) return;
+  var b = { action: 'silomove', code: S.code, to: swF.to };
+  if (n) { b.from = swF.from; b.since = swF.since; b.date = today(); }
+  toast('⏳ …');
+  api(b).then(function (r) {
+    if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
+    S.curSilo = r.curSilo; if (r.today) S.dispToday = r.today; if (r.silos) S.siloSt = r.silos; save(); swF = null; render();
+    toast('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : ''));
+  }).catch(function () { toast('❌ مشكلة في النت'); });
+}
 function newDispatch() {
   var last = S.disp[S.disp.length - 1] || {};
-  supForm = { id: uid(), ts: Date.now(), date: today(), exit: nowHM(), client: last.client || '', site: last.site || '', silo: last.silo || '', grade: usualMix(last.client, last.site) || last.grade || '', qty_m3: last.qty_m3 || 9, truck: '', driver: '', ticket: '', exit_slump: '', temp: '', samples: '', site_tech: last.site_tech || '', sup_note: '' };
+  supForm = { id: uid(), ts: Date.now(), date: today(), exit: nowHM(), client: last.client || '', site: last.site || '', silo: (S.curSilo && S.curSilo.s) || last.silo || '', grade: usualMix(last.client, last.site) || last.grade || '', qty_m3: last.qty_m3 || 9, truck: '', driver: '', ticket: '', exit_slump: '', temp: '', samples: '', site_tech: last.site_tech || '', sup_note: '' };
   render();
 }
 var shEdit = false;
@@ -2077,7 +2120,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v98', updShown = false;
+var APP_V = 'site-sheet-v100', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
