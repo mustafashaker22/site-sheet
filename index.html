@@ -1596,7 +1596,7 @@ function saveAdmForm() {
   }).catch(function () { toast('⚠️ محتاج نت عشان التوريد يتسجل'); });
 }
 function newCount(kind) {
-  countForm = { kind: kind || 'جرد', date: today(), time: nowHM(), silos: (S.siloSt || []).map(function (x) { return { silo: x.silo, book: x.total, tons: '' }; }),
+  countForm = { kind: kind || 'جرد', date: today(), time: kind === 'بداية' ? '00:00' : nowHM(), silos: (S.siloSt || []).map(function (x) { return { silo: x.silo, book: x.total, tons: '' }; }),
     admix: (S.admix || []).map(function (a) { return { type: a.type, book: a.l, l: '' }; }) };
   renderSilo(); syncSilo(true);
   if (countForm.kind === 'جرد' && navigator.onLine) api({ action: 'book', code: S.code }).then(function (r) {   // الدفتري من بداية المدة
@@ -1615,7 +1615,7 @@ function renderCount() {
   }
   var op = f.kind === 'بداية';
   if (op) row = function (lab, book, unit, path, v) { return '<div style="display:grid;grid-template-columns:1.3fr 1.6fr;gap:6px;align-items:center;border-bottom:1px solid #eee;padding:5px 0"><b>' + lab + '</b><input inputmode="decimal" placeholder="الرصيد بال' + unit + '" value="' + esc(v) + '" onchange="' + path + '=this.value;renderCount()"></div>'; };
-  document.getElementById('app').innerHTML = '<div class="card"><h3>' + (op ? '📌 بداية المدة' : '📋 الجرد (الفعلي)') + '</h3><p class="muted">' + (op ? 'اكتب الرصيد اللي هتبدأ منه المدة (عادة أول الشهر). الدفتري هيتحسب من هنا: + التوريد − استهلاك العربيات.' : 'اكتب الموجود فعلاً. اللي تسيبه فاضي مش بيتجرد. الدفتري محسوب من بداية المدة ومش بيتغيّر بالجرد — الفرق بيبان عجز أو زيادة.') + '</p>' +
+  document.getElementById('app').innerHTML = '<div class="card"><h3>' + (op ? '📌 بداية المدة' : '📋 الجرد (الفعلي)') + '</h3><p class="muted">' + (op ? 'اكتب الرصيد اللي هتبدأ منه المدة (عادة أول الشهر). بيتحسب من الساعة 12 بالليل (00:00) أول اليوم — يعني كل العربيات والتوريد من بعد 12 بالليل بيتحسبوا عليه. الدفتري = البداية + التوريد − استهلاك العربيات.' : 'اكتب الموجود فعلاً. اللي تسيبه فاضي مش بيتجرد. الدفتري محسوب من بداية المدة ومش بيتغيّر بالجرد — الفرق بيبان عجز أو زيادة.') + '</p>' +
     (op ? '<div class="g2"><div><label>التاريخ</label><input type="date" value="' + esc(f.date) + '" onchange="countForm.date=this.value"></div><div class="tm"><label>الساعة</label><input type="text" inputmode="numeric" maxlength="5" data-t value="' + esc(f.time) + '" onchange="countForm.time=this.value"></div></div>' : '') +
     '<h4 style="margin:8px 0 2px">الأسمنت (طن)</h4>' + (f.silos.length ? f.silos.map(function (x, i) { return row('سايلو ' + esc(x.silo), x.book, 'طن', 'countForm.silos[' + i + '].tons', x.tons); }).join('') : '<p class="muted">مفيش سايلوهات</p>') +
     '<h4 style="margin:10px 0 2px">الإضافات (لتر)</h4>' + (f.admix.length ? f.admix.map(function (x, i) { return row(esc(x.type), x.book, 'لتر', 'countForm.admix[' + i + '].l', x.l); }).join('') : '<p class="muted">مفيش إضافات</p>') +
@@ -1628,7 +1628,7 @@ function saveCount() {
   S.siloLock = Date.now(); toast('⏳ بيتحفظ…');
   if (f.kind === 'بداية') {
     if (!confirm('بداية مدة جديدة من ' + f.date + ' ' + f.time + '؟ الدفتري هيبدأ من الأرقام دي.')) return;
-    return api({ action: 'opening', code: S.code, count: { date: f.date, time: fixT(f.time) || nowHM(), silos: f.silos, admix: f.admix } }).then(function (r) {
+    return api({ action: 'opening', code: S.code, count: { date: f.date, time: fixT(f.time) || '00:00', silos: f.silos, admix: f.admix } }).then(function (r) {
       if (!r || !r.ok) return toast('⚠️ ' + ((r && r.error) || 'مشكلة'));
       if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; save(); countForm = null; bookData = r.items; showBook();
       toast('✅ بداية المدة اتسجلت');
@@ -2077,7 +2077,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v97', updShown = false;
+var APP_V = 'site-sheet-v98', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
