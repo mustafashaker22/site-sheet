@@ -1359,7 +1359,7 @@ function dlXlsx(kind, a) {
 // ===================== المدير =====================
 var actItems = null, mdispItems = null, mdispDate = null;
 function mgrBar() {
-  return '<div style="padding:8px 10px 0" class="g2"><button class="btn l" style="background:#efe7fb" onclick="openAct()">📜 سجل النشاط</button><button class="btn l" style="background:#efe7fb" onclick="openMDisp()">🚚 كل خروج اليوم</button></div><div style="padding:8px 10px 0"><button class="btn l" style="background:#e3f1e6;width:100%" onclick="openAdmin()">👥 الفنيين والأكواد · العربيات والسواقين والمضخات</button></div>';
+  return '<div style="padding:8px 10px 0" class="g2"><button class="btn l" style="background:#efe7fb" onclick="openAct()">📜 سجل النشاط</button><button class="btn l" style="background:#efe7fb" onclick="openMDisp()">🚚 كل خروج اليوم</button></div><div style="padding:8px 10px 0"><button class="btn l" style="background:#e3f1e6;width:100%" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات</button></div>';
 }
 function openAct() { view = 'act'; actItems = null; renderAct(); api({ action: 'activity', code: S.code }).then(function (r) { actItems = r && r.ok ? r.items : { err: (r && r.error) || 'مشكلة' }; if (view === 'act') renderAct(); }).catch(function () { actItems = { err: 'مشكلة في النت' }; renderAct(); }); }
 function renderAct() {
@@ -1392,7 +1392,7 @@ function admCall(b, msg) {
 function renderAdmin() {
   var h = '<div class="card"><h3>👥 الأكواد والقوايم</h3><div class="g2">' +
     '<button class="btn ' + (admTab === 'users' ? '' : 'l') + '" onclick="admTab=\'users\';renderAdmin()">الفنيين والمشرفين</button>' +
-    '<button class="btn ' + (admTab === 'lists' ? '' : 'l') + '" onclick="admTab=\'lists\';renderAdmin()">العربيات والمضخات</button></div></div>';
+    '<button class="btn ' + (admTab === 'lists' ? '' : 'l') + '" onclick="admTab=\'lists\';renderAdmin()">العملاء والعربيات</button></div></div>';
   if (!admD) h += '<p class="center muted">…</p>';
   else if (admTab === 'users') {
     h += '<div class="card"><h3>➕ فني / مشرف جديد</h3><label>الاسم</label><input id="auName" placeholder="الاسم بالكامل">' +
@@ -1415,11 +1415,13 @@ function renderAdmin() {
     h += '<p class="muted center" style="padding:0 10px">⚠️ متصوّرش الشاشة دي والأكواد ظاهرة. لما فني يمشي: «⛔ إيقاف» — كوده يبطل على طول.</p>';
   } else {
     var sec = function (kind, title, items, extra) {
-      return '<div class="card"><h3>' + title + ' (' + items.length + ')</h3><div class="g2"><input id="al_' + kind + '" placeholder="' + (kind === 'truck' ? 'رقم العربية (مثلاً T130)' : 'اكتب هنا') + '">' + (extra || '<div></div>') + '</div>' +
+      return '<div class="card"><h3>' + title + ' (' + items.length + ')</h3><div class="g2"><input id="al_' + kind + '" placeholder="' + (kind === 'truck' ? 'رقم العربية (مثلاً T130)' : kind === 'client' ? 'اسم العميل + المشروع' : kind === 'site' ? 'اسم الموقع (مثلاً الوفاق)' : 'اكتب هنا') + '">' + (extra || '<div></div>') + '</div>' +
         '<div style="height:6px"></div><button class="btn l" onclick="admAddList(\'' + kind + '\')">➕ إضافة</button><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' +
         items.map(function (v) { var t = typeof v === 'object' ? v.t : v, lab = typeof v === 'object' ? (v.t + (v.d ? ' — ' + v.d : '')) : v;
           return '<span style="background:#f2f4f7;border-radius:14px;padding:5px 10px;font-size:14px">' + esc(lab) + ' <a href="javascript:void 0" style="color:#c0392b;text-decoration:none" data-v="' + esc(t) + '" onclick="admDelList(\'' + kind + '\',this.dataset.v)">✕</a></span>'; }).join('') + '</div></div>';
     };
+    h += sec('client', '🏢 العملاء', admD.clients || []) + sec('site', '📍 المواقع', admD.sites || []) +
+      '<p class="muted" style="padding:0 12px">اكتب اسم العميل كامل باسم المشروع (مثلاً «ابناء سينا سولار») عشان الإنتاجية تتحسب لكل مشروع لوحده.</p>';
     h += sec('truck', '🚚 العربيات (والسواق بتاعها)', admD.trucks, '<input id="al_truckd" placeholder="السواق (اختياري)" list="al_dl"><datalist id="al_dl">' + admD.drivers.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist>') +
       sec('driver', '🧑‍✈️ السواقين', admD.drivers) + sec('pump', '🏗 المضخات', admD.pumps) + sec('operator', '👨‍🔧 المشغلين', admD.operators) +
       '<div class="card"><h3>🧴 أنواع الإضافات (' + (admD.admtypes || []).length + ')</h3><p class="muted" style="margin:0 0 8px">النوع اللي مش موجود في المحطة (اتكتب غلط) شيله بـ ✕ — عشان محدش يختاره تاني.</p><div style="display:flex;flex-wrap:wrap;gap:6px">' +
@@ -2193,7 +2195,53 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v107', updShown = false;
+// ===================== رجوع / طباعة / تصدير فوق + زرار الرجوع بتاع الموبايل =====================
+var BACK_RX = /رجوع|إلغاء/, NOBACK_RX = /من غير حفظ/;
+function vis(el) { return !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length)); }
+function inFixed(el) { for (var e = el; e && e !== document.body; e = e.parentElement) { if (getComputedStyle(e).position === 'fixed') return true; } return false; }
+function findBack() {
+  var all = [].slice.call(document.querySelectorAll('button, a.btn')).filter(function (b) { var t = (b.textContent || '').trim(); return BACK_RX.test(t) && !NOBACK_RX.test(t) && vis(b) && !b.disabled; });
+  var ov = all.filter(inFixed); if (ov.length) return ov[ov.length - 1];   // نافذة مفتوحة فوق الشاشة (إمضاء / سؤال)
+  var tb = document.querySelector('#app .topbar'); if (tb) { var x = all.filter(function (b) { return tb.contains(b); })[0]; if (x) return x; }
+  return all.filter(function (b) { return document.getElementById('app').contains(b) && /رجوع/.test(b.textContent); })[0] || null;
+}
+var topArr = false;
+function arrangeTop() {
+  var app = document.getElementById('app'); if (!app || app.querySelector('.topbar')) return;
+  var els = [].slice.call(app.querySelectorAll('button, a.btn')).filter(function (b) { return (!inFixed(b) || b.closest('.bar')) && !b.closest('.it'); });
+  var back = els.filter(function (b) { var t = (b.textContent || '').trim(); return /رجوع/.test(t) && !NOBACK_RX.test(t) && t.length < 30; })[0];
+  if (!back) return;   // الشاشة الرئيسية: سيبها زي ما هي
+  var extra = els.filter(function (b) { var t = (b.textContent || '').trim(); return b !== back && /^(🖨|📥)/.test(t) && t.length < 40; });
+  topArr = true;
+  var bar = document.createElement('div'); bar.className = 'topbar';
+  var hh = (document.querySelector('header') || {}).offsetHeight || 0;
+  bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;position:sticky;top:' + hh + 'px;z-index:4;background:' + (getComputedStyle(document.body).backgroundColor || '#f4f6f8') + ';border-bottom:1px solid #dde3ea';
+  [back].concat(extra).forEach(function (b, i) {
+    var par = b.parentElement;
+    b.style.flex = i === 0 ? '0 0 auto' : '1 1 auto'; b.style.margin = '0'; b.style.width = 'auto'; b.style.minWidth = '0'; b.style.padding = '8px 12px';
+    if (i === 0 && !/^[◀↩]/.test(b.textContent.trim())) b.textContent = '◀ ' + b.textContent.trim();
+    bar.appendChild(b);
+    if (par && par !== app && !par.querySelector('button, a, input, select, textarea') && !(par.textContent || '').trim()) par.remove();
+    else if (par && par.classList.contains('bar')) [].slice.call(par.children).forEach(function (c) { c.style.width = '100%'; c.style.flex = '1 1 auto'; });
+  });
+  app.insertBefore(bar, app.firstChild);
+  topArr = false;
+}
+(function () {
+  var app = document.getElementById('app');
+  if (window.MutationObserver && app) new MutationObserver(function () { if (!topArr) try { arrangeTop(); } catch (e) {} }).observe(app, { childList: true });
+  // زرار الرجوع بتاع الموبايل: يرجع شاشة جوه البرنامج، ومن الرئيسية محتاج دوستين للخروج
+  var lastBack = 0;
+  try { history.pushState({ app: 1 }, ''); } catch (e) {}
+  window.addEventListener('popstate', function () {
+    var b = findBack();
+    if (b) { b.click(); try { history.pushState({ app: 1 }, ''); } catch (e) {} return; }
+    if (Date.now() - lastBack < 2500) { history.back(); return; }
+    lastBack = Date.now(); toast('دوس رجوع تاني عشان تقفل البرنامج');
+    try { history.pushState({ app: 1 }, ''); } catch (e) {}
+  });
+})();
+var APP_V = 'site-sheet-v108', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
