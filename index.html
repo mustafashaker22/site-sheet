@@ -2083,6 +2083,11 @@ function saveDispatch() {
   var um = usualMix(f.client, f.site, f.id);
   if (um && String(f.grade) !== um && !f.mixOk && !confirm('⚠️ ' + f.client + ' آخر مرة خد خلطة ' + mixLab(um) + '\nوانت مختار ' + mixLab(f.grade) + '\n\nمتأكد إن العربية دي اتعبّت ' + mixLab(f.grade) + '؟')) return;
   if (um && String(f.grade) !== um) f.mixOk = 1;
+  // عميل من غير اسم المشروع (مثلاً «ابناء سينا» وفيه «ابناء سينا سولار»…) — غالباً نسي يختار المشروع
+  var nN = function (x) { return String(x || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim(); };
+  var subs = (S.clients || []).filter(function (c) { return nN(c) !== nN(f.client) && nN(c).indexOf(nN(f.client) + ' ') === 0; });
+  if (subs.length && !f.bareOk && !f.cancelled && !confirm('⚠️ العميل «' + f.client + '» من غير اسم المشروع.\nالمشاريع الموجودة: ' + subs.slice(0, 8).join('، ') + '\n\nلو العربية رايحة واحد منهم اختاره بالاسم الكامل (الإنتاجية بتتحسب لكل مشروع لوحده).\n\nمتأكد إنها «' + f.client + '» بس؟')) return;
+  if (subs.length) f.bareOk = 1;
   if (!S.disp.some(function (x) { return x.id === f.id; }) && !f.cancelled && f.exit) {
     var tn = String(f.truck).replace(/\s/g, '').toUpperCase(), absM = function (d) { var m = hm2m(d.exit), t = Date.parse((d.date || today()) + 'T00:00:00Z'); return m === null || isNaN(t) ? null : t / 60000 + m; }, fe = absM(f);
     var dupD = (S.dispToday || []).concat(S.disp || []).filter(function (x) { return x.id !== f.id && !x.cancelled && x.status !== 'ملغية' && String(x.truck || '').replace(/\s/g, '').toUpperCase() === tn && x.exit && fe !== null && absM(x) !== null && Math.abs(absM(x) - fe) <= 15; })[0];
@@ -2188,7 +2193,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v106', updShown = false;
+var APP_V = 'site-sheet-v107', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
