@@ -1759,7 +1759,7 @@ function syncDispatch(force) {
   api({ action: 'dispatch', code: S.code, items: pend }).then(function (res) {
     syncing = false;
     if (S.disp.some(function (d) { return !d.synced && pend.indexOf(d) < 0; })) setTimeout(function () { syncDispatch(false); }, 300);
-    if (res && res.ok) { pend.forEach(function (d) { d.synced = true; }); if (res.curSilo !== undefined) S.curSilo = res.curSilo; if (res.dups && res.dups.length) { var dd = pend.filter(function (d) { return res.dups.some(function (x) { return x.indexOf((d.truck || '') + ' ' + (d.exit || '')) === 0; }); }).map(function (d) { return d.id; }); S.disp = S.disp.filter(function (d) { return dd.indexOf(d.id) < 0; }); alert('⚠️ متسجلة قبل كده — مااتضافتش تاني:\n' + res.dups.join('\n')); } S.dispToday = res.today || []; S.nodisp = res.nodisp || []; S.divq = res.divq || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
+    if (res && res.ok) { dlAt = 0; pend.forEach(function (d) { d.synced = true; }); if (res.curSilo !== undefined) S.curSilo = res.curSilo; if (res.dups && res.dups.length) { var dd = pend.filter(function (d) { return res.dups.some(function (x) { return x.indexOf((d.truck || '') + ' ' + (d.exit || '')) === 0; }); }).map(function (d) { return d.id; }); S.disp = S.disp.filter(function (d) { return dd.indexOf(d.id) < 0; }); alert('⚠️ متسجلة قبل كده — مااتضافتش تاني:\n' + res.dups.join('\n')); } S.dispToday = res.today || []; S.nodisp = res.nodisp || []; S.divq = res.divq || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
     else toast('⚠️ ' + ((res && res.error) || 'مشكلة في الإرسال'));
   }).catch(function () { syncing = false; setNet(); });
 }
@@ -1804,15 +1804,21 @@ function renderSup() {
   } else h = '<div style="padding:6px 10px"><button class="btn ' + (si.confirmed ? 'l' : 'r') + '" onclick="setShifts()">' + (si.confirmed ?
     '⏰ تسليم الوردية النهارده: 🌅 ' + esc((si.shifts || []).filter(function (t) { return t < '12:00'; })[0] || '—') + ' · 🌙 ' + esc((si.shifts || []).filter(function (t) { return t >= '12:00'; })[0] || '—') + ' <span style="font-size:12px">✅ ' + esc(si.by || '') + ' ' + esc(si.at || '') + '</span>' :
     '⏰ أكّد مواعيد تسليم الوردية النهارده') + '</button></div>' + h;
-  var today = new Date().toDateString();
-  var list = S.disp.filter(function (d) { return new Date(d.ts).toDateString() === today; }).slice().reverse();
+  var list = dlList();
+  h += '<div class="card" style="padding:8px 10px;display:flex;gap:6px;align-items:center"><button class="btn l" style="padding:6px 12px" onclick="dlShift(-1)">◀</button>' +
+    '<input type="date" value="' + esc(dlDate || today()) + '" max="' + esc(today()) + '" onchange="dlSet(this.value)" style="flex:1;text-align:center">' +
+    '<button class="btn l" style="padding:6px 12px" onclick="dlShift(1)"' + ((dlDate || today()) >= today() ? ' disabled' : '') + '>▶</button></div>' +
+    '<div class="muted" style="padding:0 12px 6px;font-size:13px">' + ((dlDate || today()) === today() ? 'عربيات النهارده — كل المشرفين' : 'عربيات يوم ' + esc(dlDate)) + ' · ' + list.length + ' عربية · ' +
+    list.filter(function (d) { return !d.cancelled && d.status !== 'ملغية'; }).reduce(function (a, d) { return a + (+d.qty_m3 || 0); }, 0) + ' م³' + (dlBusy ? ' · ⏳' : '') + '</div>';
   h += '<div class="card list" style="padding:0">' + (list.map(function (d) {
-    var sv = srv[d.id] || {}, st = d.cancelled ? '<span class="st p">ملغية</span>' : !d.synced ? '<span class="st p">⏳ مستنية نت</span>' :
+    var sv = d._srv ? d : (srv[d.id] || {}), st = d.cancelled ? '<span class="st p">ملغية</span>' : !d.synced ? '<span class="st p">⏳ مستنية نت</span>' :
       (sv.status === 'بدون فني' || d.notech) ? '<span class="st p">🚫 بدون فني · ' + esc(d.method || 'مزراب') + (d.pump ? ' ' + esc(d.pump) : '') + '</span>' :
       sv.status === 'عطلانة' ? '<span class="st p">🛠 عطلانة</span>' :
       sv.status === 'وصلت' ? '<span class="st f">✅ وصلت ' + esc(sv.arrival || '') + '</span>' : '<span class="st s">🚚 في الطريق</span>';
-    return '<div class="it" onclick="editDispatch(\'' + d.id + '\')"><div><b>' + esc(d.truck) + ' ← ' + esc(d.client) + '</b><br><span class="muted">خرجت ' + esc(d.exit) + ' · ' + esc(d.qty_m3 || '') + ' م³' + (d.exit_slump ? ' · هبوط ' + esc(d.exit_slump) : '') + ' · ' + esc(d.driver || '') + '</span></div>' + st + '</div>';
-  }).join('') || '<p class="center muted" style="padding:20px">مفيش عربيات خرجت النهارده</p>') + '</div>';
+    if (d._srv && d.status === 'ملغية') st = '<span class="st p">ملغية</span>';
+    return '<div class="it" onclick="editDispatch(\'' + d.id + '\')"><div><b>' + esc(d.truck) + ' ← ' + esc(d.client) + '</b><br><span class="muted">خرجت ' + esc(d.exit) + ' · ' + esc(d.qty_m3 || '') + ' م³' + (d.exit_slump ? ' · هبوط ' + esc(d.exit_slump) : '') + ' · ' + esc(d.driver || '') + '</span>' +
+      ((d.by && d.by !== S.name) || d.edited ? '<br><span class="muted" style="font-size:12px">' + (d.by ? '👤 خرّجها: ' + esc(d.by) : '') + (d.edited ? ' · <b style="color:#b9770e">' + esc(d.edited) + '</b>' : '') + '</span>' : '') + '</div>' + st + '</div>';
+  }).join('') || '<p class="center muted" style="padding:20px">' + (dlBusy ? '⏳ بيحمّل…' : 'مفيش عربيات خرجت اليوم ده') + '</p>') + '</div>';
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="syncDispatch(true);toast(\'⏳ بيحدّث…\')">🔄 تحديث</button>' +
     (S.plantUrl ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(S.plantUrl) + '">🖨 شيت النهارده</a>' : '<span></span>') + '</div>' +
     '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('plant', '', 'Excel شيت المحطة') + xlsxBtn('day', '', 'كل تقارير النهارده') + '</div><p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
@@ -1978,7 +1984,40 @@ function fixWc(id, fix) {
     S.dispToday = r.today || S.dispToday; save(); toast(fix ? '✅ اتصححت' : '✔ اتبلّغ المدير'); bg(function () { if (!supForm && view === 'home') render(); });
   }).catch(function () { toast('مشكلة في النت'); });
 }
-function editDispatch(id) { var d = S.disp.filter(function (x) { return x.id === id; })[0]; if (d) { supForm = JSON.parse(JSON.stringify(d)); render(); } }
+function editDispatch(id) {
+  var d = S.disp.filter(function (x) { return x.id === id; })[0];
+  var sv = ((S.dispDay && S.dispDay.items) || []).filter(function (x) { return x.id === id; })[0];
+  if (sv && (!d || d.synced)) {   // النسخة اللي على السيرفر هي الأحدث (ممكن مشرف تاني عدّلها)
+    d = JSON.parse(JSON.stringify(sv)); delete d._srv; delete d.status; delete d.arrival; delete d.sid; delete d.edited; delete d.by;
+    d.ts = Date.now(); d.synced = true; d.cancelled = sv.status === 'ملغية';
+    if (d.notech && !d.method) d.method = 'مزراب';
+  }
+  if (d) { supForm = JSON.parse(JSON.stringify(d)); render(); }
+}
+// ===== قايمة خروج العربيات: من السيرفر (كل المشرفين) + اللي على الموبايل ولسه متبعتش — بالتاريخ =====
+var dlDate = '', dlBusy = false, dlAt = 0;
+function dlList() {
+  var dd = dlDate || today(), day = S.dispDay && S.dispDay.date === dd ? S.dispDay.items : null, out = [], seen = {};
+  if (!dlBusy && (!day || Date.now() - dlAt > 60000)) setTimeout(dlLoad, 50);
+  (day || []).forEach(function (x) { var c = Object.assign({ _srv: 1, synced: true }, x); out.push(c); seen[x.id] = out.length - 1; });
+  S.disp.forEach(function (d) {
+    var t0 = d.ts ? new Date(d.ts) : null, dd2 = d.date || (t0 ? t0.getFullYear() + '-' + pad(t0.getMonth() + 1) + '-' + pad(t0.getDate()) : '');
+    if (dd2 !== dd) return;
+    if (seen[d.id] !== undefined) { if (!d.synced) out[seen[d.id]] = d; return; }
+    if (!d.synced || !day) out.push(d);
+  });
+  return out.sort(function (a, b) { return String(b.exit || '').localeCompare(String(a.exit || '')); });
+}
+function dlLoad() {
+  var dd = dlDate || today(); dlBusy = true; dlAt = Date.now();
+  api({ action: 'displist', code: S.code, date: dd }).then(function (r) {
+    dlBusy = false; dlAt = Date.now();
+    if (r && r.ok) { S.dispDay = { date: r.date, items: r.items || [] }; save(); }
+    if (!supForm && view === 'home' && S.role === 'sup') render();
+  }).catch(function () { dlBusy = false; });
+}
+function dlSet(v) { dlDate = v && v < today() ? v : ''; dlAt = 0; render(); }
+function dlShift(n) { var d = new Date((dlDate || today()) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); dlSet(d.toISOString().slice(0, 10)); }
 function sf(k, v) { supForm[k] = v; }
 function renderSupForm() {
   var f = supForm, isEdit = S.disp.some(function (x) { return x.id === f.id; });
@@ -2149,7 +2188,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v105', updShown = false;
+var APP_V = 'site-sheet-v106', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
