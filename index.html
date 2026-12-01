@@ -171,9 +171,11 @@ function setNet() {
   var pend = S.order.filter(function (id) { var r = S.reports[id]; return r && !r.closedSynced && !r.handedTo && ((r.data.rows || []).length || r.sid) && r.updatedAt > (r.syncedAt || 0); }).length + S.disp.filter(function (d) { return !d.synced; }).length + (S.prod || []).filter(function (d) { return !d.synced; }).length;
   document.getElementById('net').textContent = (navigator.onLine ? '🟢 متصل' : '🔴 من غير نت') + (pend ? ' · ⏳ ' + pend : '');
 }
+var API_OK = /^https:\/\/(script\.google(usercontent)?\.com|[a-z0-9-]+\.mustafashaker76\.workers\.dev)\//;
 function api(body) {
   try { if (S.role !== 'sup' && body && body.code && body.pend === undefined) body.pend = pendInfo().n; } catch (e) {}
   return fetch(S.api, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (res) {
+    if (res && res.moved && API_OK.test(res.moved) && res.moved !== S.api && !body._mv) { S.api = res.moved; save(); body._mv = 1; return api(body); }
     if (res && res.resetAt) purgeBefore(res.resetAt);
     return res;
   });
@@ -325,12 +327,12 @@ function renderNoApi() {
   document.getElementById('app').innerHTML = '<div class="card center"><h3 style="justify-content:center">⚠️ التطبيق مش متوصل بالسيرفر</h3><p>افتح التطبيق من <b>اللينك اللي بعته المدير</b> (مش من البحث).</p>' +
     '<p class="muted">أو انسخ اللينك اللي المدير بعته والصقه هنا:</p><input id="apiLink" placeholder="الصق اللينك هنا" dir="ltr" style="text-align:left"><div style="height:8px"></div><button class="btn big" onclick="setApiLink()">🔗 اتصال</button></div>';
   // لو فيه config.json على الموقع فيه لينك السيرفر، نستخدمه لوحده
-  fetch('config.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (c) { if (c && /^https:\/\/script\.google/.test(c.api || '') && !S.api) { S.api = c.api; save(); render(); } }).catch(function () {});
+  fetch('config.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (c) { if (c && API_OK.test(c.api || '') && !S.api) { S.api = c.api; save(); render(); } }).catch(function () {});
 }
 function setApiLink() {
   var v = (document.getElementById('apiLink').value || '').trim(), m = /[?&]api=([^&\s]+)/.exec(v);
   if (m) v = decodeURIComponent(m[1]);
-  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(v)) return toast('⚠️ اللينك ده مش صح — انسخ اللينك اللي المدير بعته كله');
+  if (!API_OK.test(v)) return toast('⚠️ اللينك ده مش صح — انسخ اللينك اللي المدير بعته كله');
   S.api = v; save(); toast('✅ اتوصل'); render();
 }
 function renderLogin() {
@@ -1990,7 +1992,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v93', updShown = false;
+var APP_V = 'site-sheet-v94', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
