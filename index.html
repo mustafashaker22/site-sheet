@@ -1870,6 +1870,17 @@ function nodAdd(i) {
   supForm.grade = mm ? mm.code : (usualMix(e.client, e.site) || supForm.grade);
   render(); toast('اتملت من السايت شيت — راجع الخلطة والكمية واحفظ');
 }
+/** السايلو الحالي من السيرفر (عشان لو مشرف تاني غيّره) */
+var curSiloAt = 0;
+function pullCurSilo(cb) {
+  if (S.role !== 'sup' || !S.code || !navigator.onLine || Date.now() - curSiloAt < 60000) return;
+  curSiloAt = Date.now();
+  api({ action: 'login', code: S.code }).then(function (r) {
+    if (!r || !r.ok || r.curSilo === undefined) return;
+    var ch = JSON.stringify(r.curSilo) !== JSON.stringify(S.curSilo || null); S.curSilo = r.curSilo; save();
+    if (cb) cb(); else if (ch && view === 'home' && !supForm) render();
+  }).catch(function () {});
+}
 // ===================== تغيير السايلو: مرة واحدة بدل كل عربية =====================
 var swF = null;
 function siloSwitch() {
@@ -1913,6 +1924,7 @@ function siloSwitchGo() {
 function newDispatch() {
   var last = S.disp[S.disp.length - 1] || {};
   supForm = { id: uid(), ts: Date.now(), date: today(), exit: nowHM(), client: last.client || '', site: last.site || '', silo: (S.curSilo && S.curSilo.s) || last.silo || '', grade: usualMix(last.client, last.site) || last.grade || '', qty_m3: last.qty_m3 || 9, truck: '', driver: '', ticket: '', exit_slump: '', temp: '', samples: '', site_tech: last.site_tech || '', sup_note: '' };
+  var sfid = supForm.id; curSiloAt = 0; pullCurSilo(function () { if (supForm && supForm.id === sfid && !supForm.siloTouched && S.curSilo && S.curSilo.s && supForm.silo !== S.curSilo.s) { supForm.silo = S.curSilo.s; if (view === 'home' || view === 'disp') renderSupForm(); toast('🏭 السايلو الحالي: ' + S.curSilo.s); } });
   render();
 }
 var shEdit = false;
@@ -1969,7 +1981,7 @@ function renderSupForm() {
     '<div style="grid-column:1/-1">' + supSel('grade', 'الجهد / المحتوى', (S.mixes || []).map(function (m) { return m.code; }), mixLab) +
     (f.grade && mixBy(String(f.grade)) ? '<div style="margin-top:4px;padding:6px 10px;border-radius:8px;background:#fdf2e9;font-weight:bold;font-size:1.15em;text-align:center">العربية دي: جهد ' + esc(mixBy(String(f.grade)).grade) + ' / محتوى ' + esc(mixBy(String(f.grade)).cement) + '</div>' : '') + '</div>' +
     inp('ticket', 'رقم البون', 'inputmode="numeric"') +
-    '<div><label>السايلو</label><input list="silosD" value="' + esc(f.silo || '') + '" onchange="sf(\'silo\',this.value.trim());renderSupForm()"><datalist id="silosD">' + (S.siloSt || []).map(function (x) { return '<option value="' + esc(x.silo) + '">'; }).join('') + '</datalist></div><div></div></div>' +
+    '<div><label>السايلو</label><input list="silosD" value="' + esc(f.silo || '') + '" onchange="sf(\'silo\',this.value.trim());supForm.siloTouched=1;renderSupForm()"><datalist id="silosD">' + (S.siloSt || []).map(function (x) { return '<option value="' + esc(x.silo) + '">'; }).join('') + '</datalist></div><div></div></div>' +
     dispSiloNote(f) + admFields(f) +
     inp('sup_note', 'ملاحظات') + (isEdit ? '<p class="center"><a href="#" style="color:#c0392b" onclick="cancelDispatch();return false">إلغاء العربية دي (اتسجلت بالغلط)</a></p>' : '') + '</div>' +
     '<div class="bar"><button class="btn l" style="width:30%" onclick="supForm=null;render()">رجوع</button>' +
@@ -2113,6 +2125,7 @@ function zoomUp() { S.zoom = ((S.zoom || 0) + 1) % ZOOMS.length; save(); applyZo
 applyZoom();
 sigInit();
 render();
+setTimeout(function () { try { pullCurSilo(); } catch (e) {} }, 2500);
 syncAll(true);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(function (g) {
   // تحديث التطبيق في الخلفية (أندرويد بيقرر الوقت، غالباً مرة كل كام ساعة لما يكون فيه نت)
@@ -2121,7 +2134,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v101', updShown = false;
+var APP_V = 'site-sheet-v102', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
