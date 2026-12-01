@@ -1906,7 +1906,8 @@ function siloSwitchGo() {
   api(b).then(function (r) {
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
     S.curSilo = r.curSilo; if (r.today) S.dispToday = r.today; if (r.silos) S.siloSt = r.silos; save(); swF = null; render();
-    toast('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : ''));
+    var ad = r.adj && r.adj.added && r.adj.added.length ? '\n\n🧪 اتضاف سطر تعديل في QC-F-25 لـ: ' + r.adj.added.join('، ') + '\n(مكتوب فيه التعديل من أنهي عربية)' : '';
+    if (ad || (r.adj && r.adj.full && r.adj.full.length)) alert('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : '') + ad + (r.adj && r.adj.full && r.adj.full.length ? '\n\n⚠️ مقدرتش أضيف تعديل لـ ' + r.adj.full.join('، ') + ' — عندهم 3 تعديلات.' : '')); else toast('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : ''));
   }).catch(function () { toast('❌ مشكلة في النت'); });
 }
 function newDispatch() {
@@ -2120,7 +2121,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then
 setTimeout(function () { obApplyDone(); obRefresh(); }, 1500);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) obApplyDone(); });
 // ===== تحديث التطبيق: الموبايل بيسيب التطبيق مفتوح في الخلفية بالنسخة القديمة؛ نشيك على GitHub ونطلّع زرار تحديث =====
-var APP_V = 'site-sheet-v100', updShown = false;
+var APP_V = 'site-sheet-v101', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
