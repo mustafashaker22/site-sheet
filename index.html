@@ -1418,7 +1418,7 @@ function renderAdmin() {
       return '<div class="card"><h3>' + title + ' (' + items.length + ')</h3><div class="g2"><input id="al_' + kind + '" placeholder="' + (kind === 'truck' ? 'رقم العربية (مثلاً T130)' : kind === 'client' ? 'اسم العميل + المشروع' : kind === 'site' ? 'اسم الموقع (مثلاً الوفاق)' : 'اكتب هنا') + '">' + (extra || '<div></div>') + '</div>' +
         '<div style="height:6px"></div><button class="btn l" onclick="admAddList(\'' + kind + '\')">➕ إضافة</button><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' +
         items.map(function (v) { var t = typeof v === 'object' ? v.t : v, lab = typeof v === 'object' ? (v.t + (v.d ? ' — ' + v.d : '')) : v;
-          return '<span style="background:#f2f4f7;border-radius:14px;padding:5px 10px;font-size:14px">' + esc(lab) + ' <a href="javascript:void 0" style="color:#c0392b;text-decoration:none" data-v="' + esc(t) + '" onclick="admDelList(\'' + kind + '\',this.dataset.v)">✕</a></span>'; }).join('') + '</div></div>';
+          return '<span style="background:#f2f4f7;border-radius:14px;padding:5px 10px;font-size:14px">' + esc(lab) + ' <a href="javascript:void 0" style="color:#c0392b;text-decoration:none" data-v="' + esc(t) + '" onclick="admDelList(\'' + kind + '\',this.dataset.v)">✕</a>' + (kind === 'client' || kind === 'site' ? ' <a href="javascript:void 0" style="text-decoration:none" data-v="' + esc(t) + '" onclick="admRen(\'' + kind + '\',this.dataset.v)">✏️</a>' : '') + '</span>'; }).join('') + '</div></div>';
     };
     h += sec('client', '🏢 العملاء', admD.clients || []) + sec('site', '📍 المواقع', admD.sites || []) +
       '<p class="muted" style="padding:0 12px">اكتب اسم العميل كامل باسم المشروع (مثلاً «ابناء سينا سولار») عشان الإنتاجية تتحسب لكل مشروع لوحده.</p>';
@@ -1451,6 +1451,16 @@ function admAddList(kind) {
   var b = { op: 'listadd', kind: kind, value: v };
   if (kind === 'truck') b.driver = document.getElementById('al_truckd').value.trim();
   admCall(b, 'اتضاف');
+}
+function admRen(kind, v) {
+  var to = prompt('الاسم الجديد بدل «' + v + '»:', v); if (to === null) return; to = to.replace(/\s+/g, ' ').trim();
+  if (!to || to === v) return toast('مفيش تغيير');
+  var all = confirm('وكمان أصحّح «' + v + '» ← «' + to + '» في خروج العربيات والإنتاجية (QC-F-25) القديمة؟\n\n«موافق» = القديم والجديد يبقوا اسم واحد في التقارير\n«إلغاء» = القايمة بس');
+  api({ action: 'admin', code: S.code, op: 'listren', kind: kind, value: v, to: to, all: all }).then(function (r) {
+    if (!r || !r.ok) return alert('⚠️ ' + ((r && r.error) || 'مشكلة'));
+    admD = r.data || admD; renderAdmin();
+    alert('✅ اتعدّل' + (all ? '\nخروج: ' + (r.disp || 0) + ' عربية · QC-F-25: ' + (r.prod || 0) + ' سطر' : ''));
+  }).catch(function () { toast('📴 مفيش نت'); });
 }
 function admDelType(v) { if (!confirm('تشيل نوع الإضافة «' + v + '» من القايمة؟\n(الحركات القديمة مش هتتمسح — بس مش هيظهر في الاختيارات)')) return; admCall({ op: 'admtdel', value: v }, 'اتشال'); }
 function admDelList(kind, v) { if (!confirm('تشيل «' + v + '» من القايمة؟')) return; admCall({ op: 'listdel', kind: kind, value: v }, 'اتشال'); }
@@ -2241,7 +2251,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v108', updShown = false;
+var APP_V = 'site-sheet-v109', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
