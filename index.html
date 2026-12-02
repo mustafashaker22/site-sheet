@@ -328,6 +328,7 @@ function render() {
   if (S.mgr && view === 'act') return renderAct();
   if (S.mgr && view === 'mdisp') return renderMDisp();
   if (S.mgr && view === 'admin') return renderAdmin();
+  if (S.role === 'sup' && view === 'cubes') return renderCubes();
   if (S.role === 'sup') { if (view === 'prod') return renderProd(); if (view === 'silo') return renderSilo(); if (view === 'book') return renderBook(); if (view === 'rep13') return renderProdRep(); if (view === 'pours' || view === 'pour') view = 'home'; return renderSup(); }
   if (view === 'rep' && cur) return renderReport();
   if (view === 'head' && cur) return renderHeader();
@@ -1356,6 +1357,102 @@ function dlXlsx(kind, a) {
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000); toast('✅ اتنزل: ' + (r.name || ''));
   }).catch(function () { xlsxBusy = false; alert('⚠️ مشكلة في النت أو السيرفر'); });
 }
+// ===================== مكعبات المعمل =====================
+var cbD = null, cbDate = '', cbAt = 0, cbOpen = {}, cbAddF = null;
+function cbCount() { api({ action: 'cubes', code: S.code }).then(function (r) { if (r && r.ok) { S.cubeDue = (r.due || []).length; save(); if (view === 'home' && !supForm) render(); } }).catch(function () {}); }
+function openCubes() { view = 'cubes'; cbD = null; cbAddF = null; renderCubes(); cbLoad(); }
+function cbLoad() {
+  api({ action: 'cubes', code: S.code, date: cbDate || today() }).then(function (r) {
+    cbD = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' };
+    if (r && r.ok && (!cbDate || cbDate === today())) { S.cubeDue = (r.due || []).length; save(); }
+    if (view === 'cubes') renderCubes();
+  }).catch(function () { cbD = { err: 'مشكلة في النت' }; if (view === 'cubes') renderCubes(); });
+}
+function cbShift(n) { var d = new Date((cbDate || today()) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); var v = d.toISOString().slice(0, 10); cbDate = v >= today() ? '' : v; cbD = null; renderCubes(); cbLoad(); }
+function cbSetDate(v) { cbDate = v && v < today() ? v : ''; cbD = null; renderCubes(); cbLoad(); }
+function cbKg(kn) { var s = (cbD && cbD.side) || 15; return kn ? Math.round(kn * 1000 / 9.80665 / (s * s) * 10) / 10 : null; }
+function cbHead(x) {
+  var late = !x.crushed && x.due < (cbDate || today());
+  return '<b>' + esc(x.client) + '</b>' + (x.site ? ' <span class="muted">— ' + esc(x.site) + '</span>' : '') + '<br><span class="muted">صب ' + esc(x.pour) + ' · <b>' + x.age + ' يوم</b> (ميعادها ' + esc(x.due) + ')' +
+    (late ? ' <b style="color:#c0392b">متأخرة</b>' : '') + ' · جهد ' + esc(x.grade || '؟') + (x.cement ? '/' + esc(x.cement) : '') + (x.truck ? ' · ' + esc(x.truck) : '') + '</span>';
+}
+function cbCard(x, editable) {
+  var c = x.calc || {}, open = editable && cbOpen[x.id];
+  if (!open) {
+    var res = x.crushed ? '<div style="margin-top:4px">' + (c.st || []).filter(function (v) { return v; }).join(' · ') + ' ← المتوسط <b>' + (c.avg || '؟') + '</b> (' + (c.pct || '؟') + '%)' +
+      (c.warn && c.warn.length ? '<br><span style="color:#c0392b">' + c.warn.map(esc).join('<br>') + '</span>' : ' ✅') + '<br><span class="muted">كسّرها: ' + esc(x.tech) + '</span></div>' : '';
+    return '<div class="it" style="display:block" onclick="cbOpen[\'' + x.id + '\']=1;renderCubes()">' + cbHead(x) + res + (x.crushed ? '' : '<div style="margin-top:6px"><span class="st p">✏️ دوس عشان تسجّل التكسير</span></div>') + '</div>';
+  }
+  var row = function (j) {
+    return '<tr><td>' + (j + 1) + '</td><td><input id="cbw' + j + '_' + x.id + '" type="number" inputmode="numeric" value="' + esc(x.w[j] || '') + '" placeholder="8050" oninput="cbLive(\'' + x.id + '\')"></td>' +
+      '<td><input id="cbk' + j + '_' + x.id + '" type="number" inputmode="decimal" value="' + esc(x.k[j] || '') + '" placeholder="kN" oninput="cbLive(\'' + x.id + '\')"></td><td id="cbs' + j + '_' + x.id + '">' + (cbKg(x.k[j]) || '') + '</td></tr>';
+  };
+  return '<div class="card" style="border:2px solid #1f6f8b">' + cbHead(x) +
+    '<table style="width:100%;margin-top:8px;border-collapse:collapse;text-align:center"><tr class="muted"><td>#</td><td>الوزن (جم)</td><td>الحمل (kN)</td><td>كجم/سم²</td></tr>' + row(0) + row(1) + row(2) + '</table>' +
+    '<div id="cbavg_' + x.id + '" style="margin:6px 0;font-weight:bold"></div>' +
+    '<div class="g2"><input id="cbad_' + x.id + '" value="' + esc(x.admix || '') + '" placeholder="نوع الإضافة"><input id="cbct_' + x.id + '" value="' + esc(x.ctype || 'OPC') + '" placeholder="نوع الأسمنت (OPC/SRC)"></div>' +
+    '<div class="g2" style="margin-top:6px"><input id="cbtc_' + x.id + '" value="' + esc(x.tech || S.name || '') + '" placeholder="اسم فني المعمل"><input id="cbdt_' + x.id + '" type="date" value="' + esc(x.crushed || cbDate || today()) + '"></div>' +
+    '<div class="g2" style="margin-top:8px"><button class="btn g" onclick="cbSave(\'' + x.id + '\')">💾 حفظ التكسير</button><button class="btn l" onclick="delete cbOpen[\'' + x.id + '\'];renderCubes()">إغلاق</button></div>' +
+    (x.crushed ? '' : '<div style="margin-top:6px;text-align:left"><a href="javascript:void 0" style="color:#c0392b;font-size:13px" onclick="cbDel(\'' + x.id + '\')">🗑 المجموعة دي مش موجودة / اتلغت</a></div>') + '</div>';
+}
+function cbFind(id) { var all = []; ['due', 'done', 'soon', 'recent'].forEach(function (k) { all = all.concat((cbD && cbD[k]) || []); }); return all.filter(function (x) { return x.id === id; })[0]; }
+function cbLive(id) {
+  var x = cbFind(id); if (!x) return; var st = [];
+  for (var j = 0; j < 3; j++) { var k = +document.getElementById('cbk' + j + '_' + id).value || 0, v = cbKg(k); document.getElementById('cbs' + j + '_' + id).textContent = v || ''; if (v) st.push(v); }
+  var el = document.getElementById('cbavg_' + id); if (!el) return;
+  if (!st.length) { el.textContent = ''; return; }
+  var avg = Math.round(st.reduce(function (a, b) { return a + b; }, 0) / st.length * 10) / 10, pct = x.grade ? Math.round(avg / x.grade * 1000) / 10 : null;
+  var bad = pct !== null && ((x.age >= 28 && pct < 100) || (x.age <= 7 && pct < 65));
+  el.innerHTML = 'المتوسط <span style="color:' + (bad ? '#c0392b' : '#1e8449') + '">' + avg + ' كجم/سم²' + (pct !== null ? ' = ' + pct + '%' : '') + (bad ? ' ⚠️' : ' ✅') + '</span>';
+}
+function cbSave(id) {
+  var g = function (p) { return document.getElementById(p + id); };
+  var w = [0, 1, 2].map(function (j) { return +g('cbw' + j + '_').value || ''; }), k = [0, 1, 2].map(function (j) { return +g('cbk' + j + '_').value || ''; });
+  if (!k.some(function (v) { return v; })) return alert('اكتب الحمل (kN) لمكعب واحد على الأقل');
+  if (k.some(function (v) { return v && (v < 50 || v > 2500); }) && !confirm('فيه حمل غريب (أقل من 50 أو أكتر من 2500 kN). متأكد؟')) return;
+  if (w.some(function (v) { return v && (v < 6000 || v > 9500); }) && !confirm('فيه وزن غريب (المكعب 15 سم عادة 7800–8300 جم). متأكد؟')) return;
+  toast('⏳ بيتحفظ…');
+  api({ action: 'cubesave', code: S.code, id: id, w: w, k: k, admix: g('cbad_').value, ctype: g('cbct_').value, tech: g('cbtc_').value, crushed: g('cbdt_').value }).then(function (r) {
+    if (!r || !r.ok) return alert('⚠️ ' + ((r && r.error) || 'مشكلة'));
+    delete cbOpen[id]; toast('✅ اتحفظ' + (r.row && r.row.calc && r.row.calc.warn.length ? ' — فيه ملاحظة ⚠️' : '')); cbLoad();
+  }).catch(function () { alert('📴 مفيش نت — جرّب تاني'); });
+}
+function cbDel(id) { if (!confirm('تشيل المجموعة دي (3 مكعبات)؟ مثلاً لو العينة متاخدتش أو المكعبات باظت.')) return; api({ action: 'cubedel', code: S.code, id: id }).then(function (r) { if (!r || !r.ok) return alert('⚠️ ' + ((r && r.error) || 'مشكلة')); delete cbOpen[id]; cbLoad(); }); }
+function cbAddSave() {
+  var f = cbAddF, gv = function (i) { return (document.getElementById(i) || {}).value || ''; };
+  f.client = gv('cba_cl').trim(); f.site = gv('cba_st').trim(); f.pour = gv('cba_pd'); f.count = +gv('cba_n'); f.mix = gv('cba_mx'); f.truck = gv('cba_tr').trim();
+  if (!f.client || !f.pour || f.count < 3) return alert('اكتب العميل وتاريخ الصب وعدد المكعبات (3 أو أكتر)');
+  api(Object.assign({ action: 'cubeadd', code: S.code }, f)).then(function (r) {
+    if (!r || !r.ok) return alert('⚠️ ' + ((r && r.error) || 'مشكلة'));
+    cbAddF = null; toast('✅ اتسجلت ' + (r.ids || []).length + ' مجموعة'); cbLoad();
+  }).catch(function () { alert('📴 مفيش نت'); });
+}
+function renderCubes() {
+  var d = cbDate || today(), h = '<div class="card"><h3>🧱 تكسير المكعبات</h3><p class="muted" style="margin:0">العينة بتتسجل لوحدها من «عدد العينات» في خروج العربية: كل 3 مكعبات مجموعة — نصهم على 7 أيام ونصهم على 28 يوم.</p></div>';
+  h += '<div class="card" style="padding:8px 10px;display:flex;gap:6px;align-items:center"><button class="btn l" style="padding:6px 12px" onclick="cbShift(-1)">◀</button><input type="date" value="' + esc(d) + '" max="' + esc(today()) + '" onchange="cbSetDate(this.value)" style="flex:1;text-align:center"><button class="btn l" style="padding:6px 12px" onclick="cbShift(1)"' + (d >= today() ? ' disabled' : '') + '>▶</button></div>';
+  if (!cbD) h += '<p class="center muted">⏳ بيحمّل…</p>';
+  else if (cbD.err) h += '<p class="center" style="color:#c0392b">⚠️ ' + esc(cbD.err) + '</p>';
+  else {
+    if (cbD.printUrl) h += '<div style="padding:0 10px 8px"><a class="btn l" style="display:block;text-align:center;text-decoration:none" target="_blank" href="' + esc(cbD.printUrl) + '">🖨 تقرير تكسير يوم ' + esc(d) + ' (F-01-12)</a></div>';
+    h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold;background:#fff4e5">⏰ مطلوب تكسيره' + (d === today() ? ' النهارده' : ' لحد ' + esc(d)) + ' (' + cbD.due.length + ')</div>' +
+      (cbD.due.map(function (x) { return cbCard(x, true); }).join('') || '<p class="muted center" style="padding:12px">مفيش ✅</p>') + '</div>';
+    h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold;background:#eaf6ee">✅ اتكسر يوم ' + esc(d) + ' (' + cbD.done.length + ')</div>' +
+      (cbD.done.map(function (x) { return cbCard(x, true); }).join('') || '<p class="muted center" style="padding:12px">لسه مفيش</p>') + '</div>';
+    if (cbD.soon.length) h += '<div class="card" style="padding:8px 12px"><b>📅 الجاية (7 أيام)</b>' + cbD.soon.map(function (x) { return '<div style="border-bottom:1px solid #eee;padding:4px 0">' + esc(x.due) + ' — ' + esc(x.client) + ' · ' + x.age + ' يوم · جهد ' + esc(x.grade) + '</div>'; }).join('') + '</div>';
+    if (cbAddF) {
+      var mx = (cbD.mixes || []).map(function (m) { return '<option value="' + esc(m.code) + '"' + (cbAddF.mix === m.code ? ' selected' : '') + '>خلطة ' + esc(m.code) + ' — جهد ' + esc(m.grade) + '/' + esc(m.cement) + '</option>'; }).join('');
+      h += '<div class="card" style="border:2px solid #27ae60"><h3>➕ عينة مكعبات (يدوي)</h3><p class="muted" style="margin:0 0 6px">للعينات اللي متسجلتش في الخروج.</p>' +
+        '<input id="cba_cl" list="cba_cll" placeholder="العميل (باسم المشروع)" value="' + esc(cbAddF.client || '') + '"><datalist id="cba_cll">' + (cbD.clients || []).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
+        '<div class="g2" style="margin-top:6px"><input id="cba_st" list="cba_stl" placeholder="الموقع" value="' + esc(cbAddF.site || '') + '"><datalist id="cba_stl">' + (cbD.sites || []).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist><input id="cba_pd" type="date" value="' + esc(cbAddF.pour || today()) + '"></div>' +
+        '<div class="g2" style="margin-top:6px"><select id="cba_mx">' + mx + '</select><input id="cba_n" type="number" inputmode="numeric" placeholder="عدد المكعبات (6، 12…)" value="' + esc(cbAddF.count || 6) + '"></div>' +
+        '<input id="cba_tr" style="margin-top:6px" placeholder="العربية (اختياري)" value="' + esc(cbAddF.truck || '') + '">' +
+        '<div class="g2" style="margin-top:8px"><button class="btn g" onclick="cbAddSave()">💾 تسجيل</button><button class="btn l" onclick="cbAddF=null;renderCubes()">إلغاء</button></div></div>';
+    } else h += '<div style="padding:0 10px"><button class="btn l" style="width:100%" onclick="cbAddF={};renderCubes()">➕ عينة مكعبات يدوي</button></div>';
+  }
+  h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="cbLoad()">🔄 تحديث</button><button class="btn l" onclick="view=\'home\';render()">رجوع</button></div>';
+  document.getElementById('app').innerHTML = h;
+  Object.keys(cbOpen).forEach(function (id) { try { cbLive(id); } catch (e) {} });
+}
 // ===================== المدير =====================
 var actItems = null, mdispItems = null, mdispDate = null;
 function mgrBar() {
@@ -1778,10 +1875,21 @@ function syncDispatch(force) {
 function renderSup() {
   if (supForm) return renderSupForm();
   setTimeout(function () { try { pullCurSilo(); } catch (e) {} }, 300);
-  var h = '<div style="padding:10px 10px 0"><button class="btn l" style="width:100%;background:#fff4e5;color:#8a4b00" onclick="siloSwitch()">🏭 شغالين من سايلو <b>' + esc((S.curSilo && S.curSilo.s) || '—') + '</b> · 🔄 تغيير السايلو</button></div>' +
-    '<div style="padding:10px" class="g2"><button class="btn g big" onclick="newDispatch()">🚚 خروج عربية جديدة</button><button class="btn big" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div>' +
-    '<div style="padding:0 10px" class="g3"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button></div>' + siloCards(true);
-  if (S.mgr) h = mgrBar() + h;
+  var cbN = S.cubeDue || 0, cbBtn = '<button class="btn l" style="position:relative" onclick="openCubes()">🧱 المكعبات' + (cbN ? ' <b style="background:#c0392b;color:#fff;border-radius:10px;padding:0 7px;font-size:13px">' + cbN + '</b>' : '') + '</button>';
+  var swBtn = '<button class="btn l" style="width:100%;background:#fff4e5;color:#8a4b00" onclick="siloSwitch()">🏭 شغالين من سايلو <b>' + esc((S.curSilo && S.curSilo.s) || '—') + '</b> · 🔄 تغيير السايلو</button>';
+  var h;
+  if (S.mgr) {   // المدير: أقسام مرتبة
+    var sec = function (t, body) { return '<div class="card" style="padding:10px"><div class="muted" style="font-weight:bold;margin-bottom:6px">' + t + '</div>' + body + '</div>'; };
+    h = sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn) +
+      sec('📊 التقارير والجودة', '<div class="g2"><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '<button class="btn l" onclick="openMDisp()">🚚 كل خروج اليوم</button><button class="btn l" onclick="openAct()">📜 سجل النشاط</button></div>') +
+      sec('🏭 المخزون والخلطات', '<div class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button></div>' + siloCards(true)) +
+      sec('⚙️ الإدارة', '<button class="btn l" style="width:100%;background:#e3f1e6" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات</button>');
+  } else {
+    h = '<div style="padding:10px 10px 0">' + swBtn + '</div>' +
+      '<div style="padding:10px" class="g2"><button class="btn g big" onclick="newDispatch()">🚚 خروج عربية جديدة</button><button class="btn big" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div>' +
+      '<div style="padding:0 10px" class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '</div>' + siloCards(true);
+  }
+  if (!cbAt || Date.now() - cbAt > 300000) { cbAt = Date.now(); setTimeout(cbCount, 400); }
   var srv = {}; S.dispToday.forEach(function (d) { srv[d.id] = d; });
   var nd = (S.nodisp || []).filter(function (e) { return !S.disp.some(function (x) { return !x.synced && x.truck === e.truck && x.exit === e.exit; }); });
   if (nd.length) h = '<div class="card" style="border:2px solid #e67e22;background:#fff8ef"><b>⚠️ عربيات الفني سجّلها ومش متسجلة في خروج المحطة (مش محسوبة في الإنتاجية):</b>' + nd.map(function (e, i) {
@@ -2251,7 +2359,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v109', updShown = false;
+var APP_V = 'site-sheet-v110', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
