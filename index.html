@@ -249,6 +249,11 @@ function syncAll(force) {
         }
         if (res.drop) try { if (applyDrop(r.data, res.drop)) { save(); toast('✂️ المدير نقل عربيات من الصبة دي لشيت عميل تاني'); bg(function () { if (view === 'rep' && cur === r) renderReport(); }); } } catch (e) {}
         liveMsgs[r.id] = res.live || [];
+        if (res.issues) {   // مشاكل لازم الفني يصححها (نفس اللي بيوصل للمدير)
+          var oldI = r.issues || [], newI = res.issues.filter(function (x) { return oldI.indexOf(x) < 0; });
+          r.issues = res.issues; save();
+          if (newI.length && !r.final) { toast('✏️ فيه ' + newI.length + ' حاجة محتاج تراجعها في الصبة دي'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} bg(function () { if (view === 'rep' && cur === r) renderReport(); }); }
+        }
         if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists;
         r.incoming = res.incoming || []; notifyNew(r);
         if (res.ddates && fillDates(r.data, res.ddates) && !r.final && sortRows(r.data, r.created)) { r.updatedAt = Date.now(); save(); bg(function () { if (view === 'rep' && cur === r) renderReport(); }); }
@@ -889,6 +894,7 @@ function renderReport() {
       '<button class="btn g mini" onclick="arrived(\'' + x.id + '\')">📍 وصلت</button></div></div>';
   }).join('') + '</div>';
   var srv = (liveMsgs[cur.id] || []); if (srv.length && !ro) html += '<div class="alert y">📡 من السيرفر:<br>' + srv.map(esc).join('<br>') + '</div>';
+  if ((cur.issues || []).length) html += '<div class="alert r" style="text-align:right"><b>✏️ راجع وصحّح (الرسالة دي بتوصل للمدير كمان):</b><br>' + cur.issues.map(esc).join('<br>') + '<br><span style="font-weight:normal;font-size:13px">لما تصحّح وتتبعت، الرسالة بتختفي لوحدها.</span></div>';
   if (cur.mgrSid) html += '<div class="alert y">👔 <b>وضع المدير</b> — صبة #' + cur.mgrSid + ' بتاعة ' + esc(cur.mgrOwner || '') + (cur.mgrStatus === 'مأكد' ? ' (خلصت)' : ' (شغالة)') + '. ده نفس اللي الفني شايفه. أي تعديل مش بيتحفظ غير لما تدوس «💾 حفظ التعديل».' + (cur.mgrStatus !== 'مأكد' ? '<br>⚠️ الفني لسه شغال عليها — لو عدّل من موبايله بعدك، تعديله هو اللي هيفضل.' : '') + '</div>';
   if (isOldDay(cur)) html += '<div class="alert r">📅 الصبة دي بتاريخ ' + esc(cur.data.header.date) + '. الصبات بتتقفل كل يوم من 12 بالليل لـ 12 بالليل.<br><button class="btn g" style="width:100%;margin-top:6px" onclick="askRoll()">✍️ اقفلها وافتح صبة النهارده لنفس الموقع</button></div>';
   if (cur.handedTo) html += '<div class="alert y">🔁 الصبة دي اتسلمت لـ <b>' + esc(cur.handedTo) + '</b> وهو اللي بيكمّلها.<br><button class="btn l mini" style="margin-top:6px" onclick="takeOver(\'' + cur.id + '\',\'' + esc(cur.handedTo).replace(/'/g, '') + '\')">↩ أنا اللي هكمّل — استلمها تاني</button></div>';
@@ -1868,6 +1874,7 @@ function syncDispatch(force) {
   api({ action: 'dispatch', code: S.code, items: pend }).then(function (res) {
     syncing = false;
     if (S.disp.some(function (d) { return !d.synced && pend.indexOf(d) < 0; })) setTimeout(function () { syncDispatch(false); }, 300);
+    if (res && res.ok && res.tiss) S.tiss = res.tiss;
     if (res && res.ok) { dlAt = 0; pend.forEach(function (d) { d.synced = true; }); if (res.curSilo !== undefined) S.curSilo = res.curSilo; if (res.dups && res.dups.length) { var dd = pend.filter(function (d) { return res.dups.some(function (x) { return x.indexOf((d.truck || '') + ' ' + (d.exit || '')) === 0; }); }).map(function (d) { return d.id; }); S.disp = S.disp.filter(function (d) { return dd.indexOf(d.id) < 0; }); alert('⚠️ متسجلة قبل كده — مااتضافتش تاني:\n' + res.dups.join('\n')); } S.dispToday = res.today || []; S.nodisp = res.nodisp || []; S.divq = res.divq || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
     else toast('⚠️ ' + ((res && res.error) || 'مشكلة في الإرسال'));
   }).catch(function () { syncing = false; setNet(); });
@@ -1897,6 +1904,10 @@ function renderSup() {
       '<br><span class="muted">الفني: ' + esc(e.tech || '') + ' · صبة #' + esc(e.sid) + ' · ' + esc(e.date || '') + '</span>' +
       '<div style="margin-top:6px"><button class="btn g" onclick="nodAdd(' + i + ')">➕ سجّل خروجها</button></div></div>';
   }).join('') + '<div class="muted" style="margin-top:4px">لو رقم العربية أو الوقت غلط عند الفني، كلّمه يصحّحه وهتختفي من هنا.</div></div>' + h;
+  var ti = (S.tiss || []);
+  if (ti.length) h = '<div class="card" style="border:2px solid #c0392b;background:#fdf2f2"><b>✏️ فنيين عندهم حاجة محتاجة تتراجع:</b>' + ti.map(function (e) {
+    return '<div style="padding:6px 0;border-bottom:1px solid #f2caca"><b>' + esc(e.tech) + '</b> — ' + esc(e.client) + (e.site ? ' (' + esc(e.site) + ')' : '') + '<br><span style="font-size:13px">' + e.list.map(esc).join('<br>') + '</span></div>';
+  }).join('') + '<div class="muted" style="margin-top:4px">الفني شايف نفس الرسالة عنده. لو المشكلة في الخروج (رقم عربية / خلطة) صحّحها من عندك.</div></div>' + h;
   var dq = S.divq || [];
   if (dq.length) h = '<div class="card" style="border:2px solid #8e44ad;background:#faf5fd"><b>🔀 طلبات تحويل محتاجة موافقتك:</b>' + dq.map(function (e, i) {
     if (e.kind === 'part') return '<div style="padding:6px 0;border-bottom:1px solid #e3d3ee"><b>' + esc(e.truck) + ' خروج ' + esc(e.exit) + '</b> · ' + esc(e.qty || '') + ' م³ — <b>باقي حمولة</b><br>اتصب ' + esc(Math.max(0, (+e.qty || 0) - (+e.part || 0))) + ' م³ في «' + esc(e.from) + '» والباقي <b>' + esc(e.part) + ' م³ ← «' + esc(e.to) + '»</b>' + (e.toSite ? ' — ' + esc(e.toSite) : '') + (e.at2 ? ' الساعة ' + esc(e.at2) : '') +
@@ -2359,7 +2370,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v110', updShown = false;
+var APP_V = 'site-sheet-v111', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
