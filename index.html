@@ -1400,7 +1400,7 @@ function cbKg(kn) { var s = (cbD && cbD.side) || 15; return kn ? Math.round(kn *
 function cbHead(x) {
   var late = !x.crushed && x.due < (cbDate || today());
   return '<b>' + esc(x.client) + '</b>' + (x.site ? ' <span class="muted">— ' + esc(x.site) + '</span>' : '') + '<br><span class="muted">صب ' + esc(x.pour) + ' · <b>' + x.age + ' يوم</b> (ميعادها ' + esc(x.due) + ')' +
-    (late ? ' <b style="color:#c0392b">متأخرة</b>' : '') + ' · جهد ' + esc(x.grade || '؟') + (x.cement ? '/' + esc(x.cement) : '') + (x.truck ? ' · ' + esc(x.truck) : '') + '</span>';
+    (late ? ' <b style="color:#c0392b">متأخرة</b>' : '') + ' · جهد ' + esc(x.grade || '؟') + (x.cement ? '/' + esc(x.cement) : '') + (x.truck ? ' · ' + esc(x.truck) : '') + (x.sampler ? ' · 🧱 ' + esc(x.sampler) : '') + '</span>';
 }
 function cbAppr(id, on) {
   if (!navigator.onLine) return toast('محتاج نت');
@@ -1454,8 +1454,9 @@ function cbSave(id) {
 function cbDel(id) { if (!confirm('تشيل المجموعة دي (3 مكعبات)؟ مثلاً لو العينة متاخدتش أو المكعبات باظت.')) return; api({ action: 'cubedel', code: S.code, id: id }).then(function (r) { if (!r || !r.ok) return alert('⚠️ ' + ((r && r.error) || 'مشكلة')); delete cbOpen[id]; cbLoad(); }); }
 function cbAddSave() {
   var f = cbAddF, gv = function (i) { return (document.getElementById(i) || {}).value || ''; };
-  f.client = gv('cba_cl').trim(); f.site = gv('cba_st').trim(); f.pour = gv('cba_pd'); f.count = +gv('cba_n'); f.mix = gv('cba_mx'); f.truck = gv('cba_tr').trim();
+  f.client = gv('cba_cl').trim(); f.site = gv('cba_st').trim(); f.pour = gv('cba_pd'); f.count = +gv('cba_n'); f.mix = gv('cba_mx'); f.truck = gv('cba_tr').trim(); f.sampler = gv('cba_sm').trim();
   if (!f.client || !f.pour || f.count < 3) return alert('اكتب العميل وتاريخ الصب وعدد المكعبات (3 أو أكتر)');
+  if (!f.sampler) return alert('اكتب اسم اللي أخد العينة');
   api(Object.assign({ action: 'cubeadd', code: S.code }, f)).then(function (r) {
     if (!r || !r.ok) return alert('⚠️ ' + ((r && r.error) || 'مشكلة'));
     cbAddF = null; toast('✅ اتسجلت ' + (r.ids || []).length + ' مجموعة'); cbLoad();
@@ -1480,7 +1481,7 @@ function renderCubes() {
         '<input id="cba_cl" list="cba_cll" placeholder="العميل (باسم المشروع)" value="' + esc(cbAddF.client || '') + '"><datalist id="cba_cll">' + (cbD.clients || []).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
         '<div class="g2" style="margin-top:6px"><input id="cba_st" list="cba_stl" placeholder="الموقع" value="' + esc(cbAddF.site || '') + '"><datalist id="cba_stl">' + (cbD.sites || []).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist><input id="cba_pd" type="date" value="' + esc(cbAddF.pour || today()) + '"></div>' +
         '<div class="g2" style="margin-top:6px"><select id="cba_mx">' + mx + '</select><input id="cba_n" type="number" inputmode="numeric" placeholder="عدد المكعبات (6، 12…)" value="' + esc(cbAddF.count || 6) + '"></div>' +
-        '<input id="cba_tr" style="margin-top:6px" placeholder="العربية (اختياري)" value="' + esc(cbAddF.truck || '') + '">' +
+        '<div class="g2" style="margin-top:6px"><input id="cba_tr" placeholder="العربية (اختياري)" value="' + esc(cbAddF.truck || '') + '"><input id="cba_sm" list="cba_sml" placeholder="أخد العينة" value="' + esc(cbAddF.sampler || '') + '"><datalist id="cba_sml">' + samplerNames().map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>' +
         '<div class="g2" style="margin-top:8px"><button class="btn g" onclick="cbAddSave()">💾 تسجيل</button><button class="btn l" onclick="cbAddF=null;renderCubes()">إلغاء</button></div></div>';
     } else h += '<div style="padding:0 10px"><button class="btn l" style="width:100%" onclick="cbAddF={};renderCubes()">➕ عينة مكعبات يدوي</button></div>';
   }
@@ -1965,7 +1966,7 @@ function renderSup() {
     }
     h = dashCard() + sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn);
   } else {
-    h = '<div style="padding:10px 10px 0">' + swBtn + '</div>' +
+    h = '<div style="padding:10px 10px 0">' + swBtn + '</div>' + '<div class="card" style="padding:8px 12px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">🧱 مكعبات اتاخدت النهارده</div>' + cubeTakenHtml() + '</div>' +
       '<div style="padding:10px" class="g2"><button class="btn g big" onclick="newDispatch()">🚚 خروج عربية جديدة</button><button class="btn big" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div>' +
       '<div style="padding:0 10px" class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '</div>' + siloCards(true);
   }
@@ -2097,19 +2098,24 @@ function dashCard() {
     return '<div style="display:flex;justify-content:space-between;padding:5px 8px;margin:3px 0;border-radius:8px;' + (used[a.type] ? 'background:#eef4fb;border:2px solid #1f4e78' : 'background:#f6f8fa') + '"><div><b>' + esc(a.type) + '</b>' + (used[a.type] ? ' <span class="st s" style="font-size:11px">شغالين بيها</span>' : '') +
       (a.outToday ? '<br><span class="muted" style="font-size:12px">اتصرف النهارده ' + a.outToday + ' كجم</span>' : '') + '</div><b style="color:' + (a.kg < 0 ? '#c0392b' : '#1f4e78') + '">' + a.kg + ' كجم<br><span class="muted" style="font-size:12px;font-weight:normal">≈ ' + a.l + ' لتر</span></b></div>';
   }).join('') : '<p class="muted" style="margin:4px 0">مفيش رصيد إضافات متسجل</p>';
-  // المكعبات اللي اتاخدت النهارده
-  var ct = S.cubeTaken && S.cubeTaken.d === td ? S.cubeTaken.l : null, cubeT;
-  if (!ct) cubeT = '<p class="muted" style="margin:4px 0">⏳ بيحمّل…</p>';
-  else if (!ct.length) cubeT = '<p class="muted" style="margin:4px 0">لسه مفيش عينات اتاخدت النهارده</p>';
-  else {
-    var nC = ct.reduce(function (a, x) { return a + x.cubes; }, 0), nCl = {}; ct.forEach(function (x) { nCl[x.client] = 1; });
-    cubeT = '<div style="display:flex;gap:8px;margin-bottom:4px"><div style="flex:1;background:#fff4e5;border-radius:8px;padding:6px;text-align:center"><b style="font-size:20px">' + Object.keys(nCl).length + '</b><br><span class="muted" style="font-size:12px">عميل</span></div>' +
-      '<div style="flex:1;background:#fff4e5;border-radius:8px;padding:6px;text-align:center"><b style="font-size:20px">' + nC + '</b><br><span class="muted" style="font-size:12px">مكعب</span></div></div>' +
-      ct.map(function (x) { return '<div style="display:flex;justify-content:space-between;padding:4px 8px;border-bottom:1px solid #eee;font-size:14px"><span>' + esc(x.client) + (x.site ? ' — ' + esc(x.site) : '') + (x.grade ? ' <span class="muted" style="font-size:12px">(' + esc(x.grade) + ')</span>' : '') + '</span><b>' + x.cubes + ' <span class="muted" style="font-size:11px;font-weight:normal">(' + x.c7 + ' على 7 · ' + x.c28 + ' على 28)</span></b></div>'; }).join('');
-  }
+  var cubeT = cubeTakenHtml();
   var box = function (t, b) { return '<div style="margin-top:8px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">' + t + '</div>' + b + '</div>'; };
   return '<div class="card" style="padding:10px 12px;border-top:4px solid #1f4e78"><div class="row" style="justify-content:space-between"><b>📌 الوضع دلوقتي</b><a href="javascript:void 0" class="muted" style="font-size:13px" onclick="dashLoad(true);toast(\'⏳ بيحدّث…\')">🔄 تحديث</a></div>' +
     box('🧪 الخلطات الشغالة', mixT) + box('🧱 مكعبات اتاخدت النهارده', cubeT) + box('🏭 السايلوهات', siloT) + box('🧴 الإضافات (الرصيد)', admT) + '</div>';
+}
+/** المكعبات اللي اتاخدت النهارده (للمدير والمشرف) */
+function cubeTakenHtml() {
+  var td = today(), ct = S.cubeTaken && S.cubeTaken.d === td ? S.cubeTaken.l : null;
+  if (!ct) return '<p class="muted" style="margin:4px 0">⏳ بيحمّل…</p>';
+  if (!ct.length) return '<p class="muted" style="margin:4px 0">لسه مفيش عينات اتاخدت النهارده</p>';
+  var nC = ct.reduce(function (a, x) { return a + x.cubes; }, 0), nCl = {}; ct.forEach(function (x) { nCl[x.client] = 1; });
+  return '<div style="display:flex;gap:8px;margin-bottom:4px"><div style="flex:1;background:#fff4e5;border-radius:8px;padding:6px;text-align:center"><b style="font-size:20px">' + Object.keys(nCl).length + '</b><br><span class="muted" style="font-size:12px">عميل</span></div>' +
+    '<div style="flex:1;background:#fff4e5;border-radius:8px;padding:6px;text-align:center"><b style="font-size:20px">' + nC + '</b><br><span class="muted" style="font-size:12px">مكعب</span></div></div>' +
+    ct.map(function (x) {
+      var who = (x.techs || []).length ? '🧱 أخدها: ' + x.techs.map(esc).join('، ') : (x.bys || []).length ? '✍️ سجّلها: ' + x.bys.map(esc).join('، ') : '';
+      return '<div style="padding:5px 8px;border-bottom:1px solid #eee;font-size:14px"><div style="display:flex;justify-content:space-between"><span>' + esc(x.client) + (x.site ? ' — ' + esc(x.site) : '') + (+x.grade >= 100 ? ' <span class="muted" style="font-size:12px">(' + esc(x.grade) + ')</span>' : '') + '</span><b>' + x.cubes +
+        ' <span class="muted" style="font-size:11px;font-weight:normal">(' + x.c7 + ' على 7 · ' + x.c28 + ' على 28)</span></b></div>' + (who ? '<div class="muted" style="font-size:12px">' + who + '</div>' : '') + '</div>';
+    }).join('');
 }
 /** شريط أقسام المدير تحت */
 function mgrNav() {
@@ -2326,6 +2332,7 @@ function renderSupForm() {
     '<div class="g2" style="margin-top:8px">' + supSel('truck', 'رقم العربية', L('trucks')) + supSel('driver', 'السائق', L('drivers')) +
     inp('qty_m3', 'الكمية م³', 'inputmode="decimal"') + inp('exit_slump', 'معدل الهبوط', 'inputmode="decimal"') +
     inp('temp', 'الحرارة', 'inputmode="decimal"') + inp('samples', 'عدد العينات', 'inputmode="numeric"') +
+    '<div><label>🧱 أخد العينة (في المحطة)</label><input list="smpl" value="' + esc(f.sampler || '') + '" oninput="sf(\'sampler\',this.value)" placeholder="الاسم"><datalist id="smpl">' + samplerNames().map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>' +
     (f.notech ? '<div></div>' : '<div><label>فني الموقع</label><input list="techs" value="' + esc(f.site_tech) + '" oninput="sf(\'site_tech\',this.value)"><datalist id="techs">' + (S.techs || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>') +
     '<div><label>وقت الخروج</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(f.exit) + '" onchange="sf(\'exit\',this.value)"></div>' +
     '<div style="grid-column:1/-1">' + supSel('grade', 'الجهد / المحتوى', (S.mixes || []).map(function (m) { return m.code; }), mixLab) +
@@ -2368,6 +2375,8 @@ function supPick(k, el) {
   if (k === 'truck') { var dl = lastDriver(v); if (dl) supForm.driver = dl; }
   var y = window.scrollY; renderSupForm(); window.scrollTo(0, y);
 }
+/** أسماء للاقتراح في «أخد العينة»: اللي اتكتبوا قبل كده + الفنيين + أنا */
+function samplerNames() { var o = (S.samplers || []).slice(); (S.techs || []).concat([S.name]).forEach(function (t) { if (t && o.indexOf(t) < 0) o.push(t); }); return o; }
 function saveDispatch() {
   var f = supForm;
   if (!f.client || !f.truck) return toast('اختار العميل واكتب رقم العربية');
@@ -2376,6 +2385,9 @@ function saveDispatch() {
   if (f.exit_slump !== '' && f.exit_slump != null) f.exit_slump = Number(String(f.exit_slump).replace(',', '.')) || f.exit_slump;
   if (f.sadm_l !== '' && f.sadm_l != null) f.sadm_l = Number(String(f.sadm_l).replace(',', '.')) || '';
   if (f.sadm_l && !f.sadm_t) return toast('اختار نوع إضافة الموقع');
+  f.sampler = String(f.sampler || '').replace(/\s+/g, ' ').trim();
+  if (+f.samples > 0 && !f.sampler) return toast('اكتب اسم اللي أخد العينة');
+  if (f.sampler) { S.samplers = [f.sampler].concat((S.samplers || []).filter(function (x) { return x !== f.sampler; })).slice(0, 15); }
   if (f.notech && f.method === 'مضخة' && !f.pump) return toast('اختار المضخة');
   if (!f.grade) return toast('اختار الخلطة');
   var um = usualMix(f.client, f.site, f.id);
@@ -2538,7 +2550,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v120', updShown = false;
+var APP_V = 'site-sheet-v122', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
