@@ -871,7 +871,7 @@ function elementsUsed() {
 function sameRowC(a, b) {
   if (a.dispatch_id && b.dispatch_id) return a.dispatch_id === b.dispatch_id;
   var tk = function (t) { return String(t || '').replace(/\s+/g, '').toUpperCase(); }, ma = toMinC(a.exit), mb = toMinC(b.exit);
-  return tk(a.truck) === tk(b.truck) && (ma === null || mb === null ? String(a.exit || '') === String(b.exit || '') : Math.min(Math.abs(ma - mb), 1440 - Math.abs(ma - mb)) <= 15);
+  return tk(a.truck) === tk(b.truck) && (ma === null || mb === null ? (String(a.exit || '') === String(b.exit || '') || (!!a.arrival && a.arrival === b.arrival) || (!!a.start && a.start === b.start)) : Math.min(Math.abs(ma - mb), 1440 - Math.abs(ma - mb)) <= 15);
 }
 function toMinC(t) { var m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; }
 function applyBack(d, rows) {
@@ -1164,6 +1164,7 @@ function syncProd(force) {
   api({ action: 'prod', code: S.code, items: pend }).then(function (res) {
     if (res && res.ok) {
       pend.forEach(function (d) { d.synced = true; });
+      if (res.locked && res.locked.length) { var lk = res.locked.map(function (x) { return x.id; }); S.prod = S.prod.filter(function (d) { return lk.indexOf(d.id) < 0; }); alert('🕓 اليوم اتقفل — تعديل QC-F-25 اتبعت للمدير ومش هيتحسب غير لما يوافق:\n' + res.locked.map(function (x) { return (x.client || '') + ' ' + (x.mix || '') + ' (' + x.date + ')'; }).join('\n')); }
       S.prodToday = res.today || []; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; S.silos = S.silos || {}; S.prodToday.forEach(function (o) { if (!+o.adj && o.silo && o.cement_type) S.silos[String(o.silo).trim()] = { cement_type: o.cement_type, source: o.source || '' }; }); S.mixes = res.mixes || S.mixes || []; if (res.prodUrl) S.prodUrl = res.prodUrl;
       if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs;
       save(); setNet(); bg(function () { if (view === 'prod' && !prodForm) renderProd(); });
@@ -1350,7 +1351,7 @@ function sadmHtml(R) {
   if (!G.length) return '';
   if (repDate >= today()) return '<div class="card"><h3>🧴 إضافات الموقع</h3><p class="muted">بتتكتب بعد 12 بالليل لما اليوم يخلص — اختار تاريخ امبارح من فوق.</p></div>';
   var types = admTypeList();
-  return '<div class="card"><h3>🧴 إضافات الموقع</h3><p class="muted" style="margin-top:0">لكل عميل وخلطة (ولو على كذا مضخة: لكل مضخة): إجمالي الإضافة اللي اتحطت في الموقع اليوم ده (لتر). فاضي أو 0 = مفيش.</p>' +
+  return '<div class="card"><h3>🧴 إضافات الموقع' + (dayLockedC(repDate) ? ' 🔒' : '') + '</h3>' + (dayLockedC(repDate) ? '<p style="color:#b9770e;margin:0 0 6px">اليوم ده اتقفل — أي تعديل هيتبعت للمدير يوافق عليه.</p>' : '') + '<p class="muted" style="margin-top:0">لكل عميل وخلطة (ولو على كذا مضخة: لكل مضخة): إجمالي الإضافة اللي اتحطت في الموقع اليوم ده (لتر). فاضي أو 0 = مفيش.</p>' +
     G.map(function (g, i) {
       var e = sadmEdit[g.akey] || {}, t = e.t !== undefined ? e.t : (g.sadmT || ''), l = e.l !== undefined ? e.l : (g.sadmL || '');
       var o = types.slice(); if (t && o.indexOf(t) < 0) o.unshift(t);
@@ -2016,7 +2017,7 @@ function syncDispatch(force) {
     if (S.disp.some(function (d) { return !d.synced && pend.indexOf(d) < 0; })) setTimeout(function () { syncDispatch(false); }, 300);
     if (res && res.ok && res.tiss) S.tiss = res.tiss;
     if (res && res.ok && res.late) S.late = res.late;
-    if (res && res.ok) { dlAt = 0; pend.forEach(function (d) { d.synced = true; }); if (res.curSilo !== undefined) S.curSilo = res.curSilo; if (res.dups && res.dups.length) { var dd = pend.filter(function (d) { return res.dups.some(function (x) { return x.indexOf((d.truck || '') + ' ' + (d.exit || '')) === 0; }); }).map(function (d) { return d.id; }); S.disp = S.disp.filter(function (d) { return dd.indexOf(d.id) < 0; }); alert('⚠️ متسجلة قبل كده — مااتضافتش تاني:\n' + res.dups.join('\n')); } S.dispToday = res.today || []; S.nodisp = res.nodisp || []; S.divq = res.divq || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
+    if (res && res.ok) { dlAt = 0; pend.forEach(function (d) { d.synced = true; }); if (res.locked && res.locked.length) { var lk = res.locked.map(function (x) { return x.id; }); S.disp = S.disp.filter(function (d) { return lk.indexOf(d.id) < 0; }); save(); alert('🕓 اليوم اتقفل — التعديل اتبعت للمدير ومش هيتحسب غير لما يوافق:\n' + res.locked.map(function (x) { return (x.truck || '') + ' ' + (x.exit || '') + ' (' + x.date + ')'; }).join('\n')); } if (res.curSilo !== undefined) S.curSilo = res.curSilo; if (res.dups && res.dups.length) { var dd = pend.filter(function (d) { return res.dups.some(function (x) { return x.indexOf((d.truck || '') + ' ' + (d.exit || '')) === 0; }); }).map(function (d) { return d.id; }); S.disp = S.disp.filter(function (d) { return dd.indexOf(d.id) < 0; }); alert('⚠️ متسجلة قبل كده — مااتضافتش تاني:\n' + res.dups.join('\n')); } S.dispToday = res.today || []; S.nodisp = res.nodisp || []; S.divq = res.divq || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
     else toast('⚠️ ' + ((res && res.error) || 'مشكلة في الإرسال'));
   }).catch(function () { syncing = false; setNet(); });
 }
@@ -2127,7 +2128,7 @@ function dashLoad(force) {
   if (!navigator.onLine || (!force && Date.now() - dashAt < 120000)) return; dashAt = Date.now();
   api({ action: 'prod', code: S.code, items: [] }).then(function (r) {
     if (!r || !r.ok) return;
-    S.prodToday = r.today || []; if (r.silos) setSilos(r.silos); if (r.admix) S.admix = r.admix; if (r.mixes) S.mixes = r.mixes; if (r.prodUrl) S.prodUrl = r.prodUrl; if (r.siloPend) S.siloPend = r.siloPend; save();
+    S.prodToday = r.today || []; if (r.silos) setSilos(r.silos); if (r.admix) S.admix = r.admix; if (r.mixes) S.mixes = r.mixes; if (r.prodUrl) S.prodUrl = r.prodUrl; if (r.siloPend) S.siloPend = r.siloPend; if (r.editPend) S.editPend = r.editPend; save();
     if (view === 'home' && (S.mgrTab || 'ops') === 'ops' && !supForm) render();
   }).catch(function () {});
   pullCurSilo && setTimeout(function () { try { pullCurSilo(); } catch (e) {} }, 200);
@@ -2176,6 +2177,7 @@ function dashCard() {
   var cubeT = cubeTakenHtml();
   var box = function (t, b) { return '<div style="margin-top:8px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">' + t + '</div>' + b + '</div>'; };
   return '<div class="card" style="padding:10px 12px;border-top:4px solid #1f4e78"><div class="row" style="justify-content:space-between"><b>📌 الوضع دلوقتي</b><a href="javascript:void 0" class="muted" style="font-size:13px" onclick="dashLoad(true);toast(\'⏳ بيحدّث…\')">🔄 تحديث</a></div>' +
+    editPendCard() +
     ((S.siloPend || []).length ? '<div onclick="openSilo()" style="cursor:pointer;margin-top:8px;background:#fff4e5;border:2px solid #e67e22;border-radius:8px;padding:6px 10px;font-weight:bold;color:#8a4b00">📏 ' + S.siloPend.length + ' تصحيح سايلو مستني اعتمادك ←</div>' : '') +
     box('🧪 الخلطات الشغالة', mixT) + box('🧱 مكعبات اتاخدت النهارده', cubeT) + box('🏭 السايلوهات', siloT) + box('🧴 الإضافات (الرصيد)', admT) + '</div>';
 }
@@ -2192,6 +2194,19 @@ function cubeTakenHtml() {
       return '<div style="padding:5px 8px;border-bottom:1px solid #eee;font-size:14px"><div style="display:flex;justify-content:space-between"><span>' + esc(x.client) + (x.site ? ' — ' + esc(x.site) : '') + (+x.grade >= 100 ? ' <span class="muted" style="font-size:12px">(' + esc(x.grade) + ')</span>' : '') + '</span><b>' + x.cubes +
         ' <span class="muted" style="font-size:11px;font-weight:normal">(' + x.c7 + ' على 7 · ' + x.c28 + ' على 28)</span></b></div>' + (who ? '<div class="muted" style="font-size:12px">' + who + '</div>' : '') + '</div>';
     }).join('');
+}
+/** المدير: تعديلات على أيام مقفولة مستنية موافقته */
+function editPendCard() {
+  var P = S.editPend || []; if (!S.mgr || !P.length) return '';
+  return '<div style="margin-top:8px;border:2px solid #b9770e;border-radius:8px;overflow:hidden"><div style="background:#fff4e5;padding:6px 10px;font-weight:bold;color:#8a4b00">✏️ تعديلات على أيام مقفولة مستنية موافقتك (' + P.length + ')</div>' +
+    P.map(function (x) { return '<div style="padding:6px 10px;border-top:1px solid #f0e0c0;font-size:14px"><b>' + esc(x.by) + '</b> <span class="muted">· يوم ' + esc(x.date) + ' · طلب ' + esc(x.at) + '</span><br>' + esc(x.summary) +
+      '<div class="g2" style="margin-top:5px"><button class="btn g mini" onclick="editAppr(\'' + x.id + '\',true)">✅ موافقة</button><button class="btn r mini" onclick="editAppr(\'' + x.id + '\',false)">✕ رفض</button></div></div>'; }).join('') + '</div>';
+}
+function editAppr(id, on) {
+  if (!navigator.onLine) return toast('محتاج نت');
+  api({ action: 'admin', code: S.code, op: 'editappr', id: id, on: on }).then(function (r) {
+    if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); S.editPend = r.items || []; save(); toast(on ? '✅ اتنفّذ التعديل' : '✕ اترفض'); dashAt = 0; render();
+  }).catch(function () { toast('⚠️ مشكلة في النت'); });
 }
 /** شريط أقسام المدير تحت */
 function mgrNav() {
@@ -2406,9 +2421,13 @@ function fixWc(id, fix) {
     S.dispToday = r.today || S.dispToday; save(); toast(fix ? '✅ اتصححت' : '✔ اتبلّغ المدير'); bg(function () { if (!supForm && view === 'home') render(); });
   }).catch(function () { toast('مشكلة في النت'); });
 }
+/** اليوم بيتقفل بعد ما يخلص بـ 24 ساعة — بعدها التعديل للمدير بس */
+function dayLockedC(date) { if (S.mgr || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return false; var y = new Date(Date.now() - 86400000); return String(date) < y.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); }
+function lockAsk(date) { return confirm('🔒 يوم ' + date + ' اتقفل (عدّى عليه 24 ساعة بعد ما خلص).\nأي تعديل هيتبعت للمدير ومش هيتحسب غير لما يوافق.\nتكمل؟'); }
 function editDispatch(id) {
   var d = S.disp.filter(function (x) { return x.id === id; })[0];
   var sv = ((S.dispDay && S.dispDay.items) || []).filter(function (x) { return x.id === id; })[0];
+  var dd0 = (sv && sv.date) || (d && d.date); if (dayLockedC(dd0) && !lockAsk(dd0)) return;
   if (sv && (!d || d.synced)) {   // النسخة اللي على السيرفر هي الأحدث (ممكن مشرف تاني عدّلها)
     d = JSON.parse(JSON.stringify(sv)); delete d._srv; delete d.status; delete d.arrival; delete d.sid; delete d.edited; delete d.by;
     d.ts = Date.now(); d.synced = true; d.cancelled = sv.status === 'ملغية';
@@ -2670,7 +2689,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v129', updShown = false;
+var APP_V = 'site-sheet-v132', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
