@@ -1146,6 +1146,19 @@ function syncProd(force) {
     } else toast('⚠️ ' + ((res && res.error) || 'مشكلة في الإرسال'));
   }).catch(function () { setNet(); });
 }
+var oldD = {};
+/** مربع «يوم قديم» موحّد: تاريخ + أسهم + زراير الطباعة/الإكسل لليوم ده */
+function oldDay(key, title, fn) {
+  var d = oldD[key] || yday();
+  return '<div class="card" style="margin:10px"><h3 style="margin-top:0">📅 ' + title + '</h3><div class="row" style="gap:6px;align-items:center">' +
+    '<button class="btn l mini" onclick="oldDShift(\'' + key + '\',-1)">◀</button><input type="date" style="flex:1" value="' + esc(d) + '" max="' + today() + '" onchange="oldDSet(\'' + key + '\',this.value)">' +
+    '<button class="btn l mini" onclick="oldDShift(\'' + key + '\',1)"' + (d >= today() ? ' disabled' : '') + '>▶</button></div><div class="g2 it" style="margin-top:8px">' + fn(d) + '</div></div>';
+}
+function oldDSet(k, v) { if (!v) return; if (v > today()) v = today(); oldD[k] = v; render(); }
+function oldDShift(k, n) { var d = new Date((oldD[k] || yday()) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); var v = d.toISOString().slice(0, 10); if (v > today()) return; oldDSet(k, v); }
+function urlFor(u, k, d) { return String(u || '').replace(new RegExp('([?&]' + k + '=)[^&]*'), '$1' + d); }
+function prnBtn(u, lab) { return u ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(u) + '">🖨 ' + (lab || 'طباعة') + '</a>' : '<span class="muted" style="font-size:12px">افتح الشاشة بالنت مرة الأول</span>'; }
+function prodUrlFor(d) { return String(S.prodUrl || '').replace(/([?&]prod=)[^&]*/, '$1' + d); }
 function openProd() { view = 'prod'; prodForm = null; render(); syncProd(true); }
 function renderProd() {
   if (prodForm) return renderProdForm();
@@ -1164,6 +1177,7 @@ function renderProd() {
   }).join('') || '<p class="center muted" style="padding:20px">مفيش خلطات اتسجلت النهارده</p>') + '</div>';
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="view=\'home\';render()">رجوع</button>' +
     (S.prodUrl ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(S.prodUrl) + '">🖨 سجل النهارده</a>' : '<span></span>') + '</div><div style="padding:6px 10px 0">' + xlsxBtn('prod', '', 'Excel سجل النهارده') + '</div>';
+  h += oldDay('prod', 'سجل QC-F-25 ليوم قديم', function (d) { return prnBtn(S.prodUrl && prodUrlFor(d)) + xlsxBtn('prod', d, 'Excel'); });
   document.getElementById('app').innerHTML = h;
 }
 function mixLab(code) { var m = mixBy(code); return m ? 'جهد ' + m.grade + ' / محتوى ' + m.cement + '  (خلطة ' + code + ')' : code; }
@@ -1968,21 +1982,23 @@ function renderSup() {
     return '<div class="it" onclick="editDispatch(\'' + d.id + '\')"><div><b>' + esc(d.truck) + ' ← ' + esc(d.client) + '</b><br><span class="muted">خرجت ' + esc(d.exit) + ' · ' + esc(d.qty_m3 || '') + ' م³' + (d.exit_slump ? ' · هبوط ' + esc(d.exit_slump) : '') + ' · ' + esc(d.driver || '') + '</span>' +
       ((d.by && d.by !== S.name) || d.edited ? '<br><span class="muted" style="font-size:12px">' + (d.by ? '👤 خرّجها: ' + esc(d.by) : '') + (d.edited ? ' · <b style="color:#b9770e">' + esc(d.edited) + '</b>' : '') + '</span>' : '') + '</div>' + st + '</div>';
   }).join('') || '<p class="center muted" style="padding:20px">' + (dlBusy ? '⏳ بيحمّل…' : 'مفيش عربيات خرجت اليوم ده') + '</p>') + '</div>';
+  var pdD = dlDate || today(), pdOld = pdD < today();   // الطباعة والإكسل على اليوم المختار فوق
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="syncDispatch(true);toast(\'⏳ بيحدّث…\')">🔄 تحديث</button>' +
-    (S.plantUrl ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(S.plantUrl) + '">🖨 شيت النهارده</a>' : '<span></span>') + '</div>' +
-    '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('plant', '', 'Excel شيت المحطة') + xlsxBtn('day', '', 'كل تقارير النهارده') + '</div><p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
+    prnBtn(S.plantUrl && urlFor(S.plantUrl, 'plant', pdD), pdOld ? 'شيت يوم ' + pdD.slice(5) : 'شيت النهارده') + '</div>' +
+    '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('plant', pdD, 'Excel شيت المحطة' + (pdOld ? ' ' + pdD.slice(5) : '')) + xlsxBtn('day', pdD, pdOld ? 'كل تقارير يوم ' + pdD.slice(5) : 'كل تقارير النهارده') + '</div>' +
+    '<p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
   document.getElementById('app').innerHTML = h;
 }
 var archDate = '', archQ = '';
 function showPours(dt, q) {
   if (dt !== undefined) archDate = dt; if (q !== undefined) archQ = q;
-  if (!S.mgr) archDate = '';
+  if (!S.mgr && S.role !== 'sup') archDate = '';
   if (!navigator.onLine) return toast('محتاج نت');
   toast('⏳ بيجيب الصبات…');
   api(archDate ? { action: 'mgrpours', code: S.code, date: archDate, q: archQ } : { action: 'pours', code: S.code }).then(function (r) {
     if (!r.ok) return toast('❌ ' + (r.error || ''));
     var list = r.pours || [];
-    var arch = S.mgr ? '<div class="g2" style="margin-top:6px"><div><label>📅 أرشيف — صبات يوم</label><input type="date" value="' + esc(archDate) + '" onchange="showPours(this.value)"></div>' +
+    var arch = (S.mgr || S.role === 'sup') ? '<div class="g2" style="margin-top:6px"><div><label>📅 أرشيف — صبات يوم (السايت شيتات القديمة)</label><input type="date" value="' + esc(archDate) + '" onchange="showPours(this.value)"></div>' +
       '<div><label>🔎 عميل / موقع / عنصر</label><input id="archQ" value="' + esc(archQ) + '" onchange="showPours(archDate || today(), this.value)" placeholder="مثلاً كراشينج"></div></div>' +
       (archDate ? '<button class="btn l mini" style="margin-top:6px" onclick="showPours(\'\', \'\')">↩ رجوع للصبات الحالية</button>' : '') +
       '<div style="margin-top:6px">' + xlsxBtn('day', archDate || today(), 'كل تقارير يوم ' + (archDate || today()) + ' Excel') + '</div>' : '';
@@ -2390,7 +2406,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v113', updShown = false;
+var APP_V = 'site-sheet-v115', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
