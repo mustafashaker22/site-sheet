@@ -508,6 +508,10 @@ function setP(el) {
 }
 
 // ===================== قوايم الاختيار =====================
+/** أنواع الأسمنت: اختيار من القايمة بس (المدير بيضيف من الإدارة). القيمة القديمة لو مش في القايمة بتفضل ظاهرة */
+function csrcOpts(val) { return ctypeOpts(val, 'csrcs'); }
+function ctypeOpts(val, key) { var o = L(key || 'ctypes'); if (!o.length) o = key ? [] : ['OPC', 'SRC']; val = String(val || '').trim(); if (val && o.indexOf(val) < 0) o = [val].concat(o);
+  return '<option value="">— اختار —</option>' + o.map(function (t) { return '<option' + (t === val ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join(''); }
 function L(k) { return ((S.lists || {})[k] || []).map(function (x) { return typeof x === 'object' ? x.t : String(x); }); }
 function selF(path, lab, val, opts, attrs) {
   var v = val == null ? '' : String(val), o = opts.slice(); if (v && o.indexOf(v) < 0) o.unshift(v);
@@ -1224,7 +1228,7 @@ function renderProdForm() {
     if (f.mix) h += '<p class="muted">أسمنت ' + esc(f.cement) + ' · رمل ' + esc(f.sand) + ' · سن1 ' + esc(f.agg1) + ' · سن2 ' + esc(f.agg2) + ' (ثابتة من الخلطة)</p>';
     var sk = Object.keys(S.silos || {}).sort();
     h += '<div class="g3"><div><label>الخزان (السايلو)</label><input list="silos" value="' + esc(f.silo || '') + '" onchange="pickProd(\'silo\',this.value)"><datalist id="silos">' + sk.map(function (k) { return '<option value="' + esc(k) + '">' + esc(S.silos[k].cement_type || '') + '</option>'; }).join('') + '</datalist></div>' +
-      inp('cement_type', 'نوع الأسمنت') + inp('source', 'المصدر') + '</div>' +
+      '<div><label>نوع الأسمنت</label><select onchange="prodForm.cement_type=this.value">' + ctypeOpts(f.cement_type) + '</select></div>' + '<div><label>المصنع (المصدر)</label><select onchange="prodForm.source=this.value">' + csrcOpts(f.source) + '</select></div></div>' +
       '<p class="muted" style="margin:4px 0 0">نوع الأسمنت والمصدر بيتملوا لوحدهم من رصيد السايلو (اللي دخل الأول بيتصرف الأول).</p>';
   } else h += '<p class="muted">الخلطة ' + esc(f.mix) + ' — غيّر المية أو الإضافة بس</p>';
   h += '<div class="g2" style="margin-top:8px">' + inp('water', 'المياه لتر/م³' + (m.water ? ' (الخلطة ' + esc(m.water) + ')' : ''), 'inputmode="decimal"', 1) +
@@ -1411,7 +1415,7 @@ function cbCard(x, editable) {
   return '<div class="card" style="border:2px solid #1f6f8b">' + cbHead(x) +
     '<table style="width:100%;margin-top:8px;border-collapse:collapse;text-align:center"><tr class="muted"><td>#</td><td>الوزن (جم)</td><td>الحمل (kN)</td><td>كجم/سم²</td></tr>' + row(0) + row(1) + row(2) + '</table>' +
     '<div id="cbavg_' + x.id + '" style="margin:6px 0;font-weight:bold"></div>' +
-    '<div class="g2"><input id="cbad_' + x.id + '" value="' + esc(x.admix || '') + '" placeholder="نوع الإضافة"><input id="cbct_' + x.id + '" value="' + esc(x.ctype || 'OPC') + '" placeholder="نوع الأسمنت (OPC/SRC)"></div>' +
+    '<div class="g2"><input id="cbad_' + x.id + '" value="' + esc(x.admix || '') + '" placeholder="نوع الإضافة"><select id="cbct_' + x.id + '">' + ctypeOpts(x.ctype || 'OPC') + '</select></div>' +
     '<div class="g2" style="margin-top:6px"><input id="cbtc_' + x.id + '" value="' + esc(x.tech || S.name || '') + '" placeholder="اسم فني المعمل"><input id="cbdt_' + x.id + '" type="date" value="' + esc(x.crushed || cbDate || today()) + '"></div>' +
     '<div class="g2" style="margin-top:8px"><button class="btn g" onclick="cbSave(\'' + x.id + '\')">💾 حفظ التكسير</button><button class="btn l" onclick="delete cbOpen[\'' + x.id + '\'];renderCubes()">إغلاق</button></div>' +
     (x.crushed ? '' : '<div style="margin-top:6px;text-align:left"><a href="javascript:void 0" style="color:#c0392b;font-size:13px" onclick="cbDel(\'' + x.id + '\')">🗑 المجموعة دي مش موجودة / اتلغت</a></div>') + '</div>';
@@ -1503,7 +1507,7 @@ function admCall(b, msg) {
   if (msg) toast('⏳ …');
   return api(b).then(function (r) {
     if (!r || !r.ok) { toast('❌ ' + ((r && r.error) || 'مشكلة')); return null; }
-    admD = r.data; if (r.data) { S.lists = S.lists || {}; S.lists.trucks = r.data.trucks; S.lists.drivers = r.data.drivers; S.lists.pumps = r.data.pumps; S.lists.operators = r.data.operators; save(); }
+    admD = r.data; if (r.data) { S.lists = S.lists || {}; S.lists.trucks = r.data.trucks; S.lists.drivers = r.data.drivers; S.lists.pumps = r.data.pumps; S.lists.operators = r.data.operators; if (r.data.ctypes) S.lists.ctypes = r.data.ctypes; if (r.data.csrcs) S.lists.csrcs = r.data.csrcs; save(); }
     if (msg) toast('✅ ' + msg); if (view === 'admin') renderAdmin(); return r;
   }).catch(function () { toast('❌ مشكلة في النت'); return null; });
 }
@@ -1541,7 +1545,7 @@ function renderAdmin() {
     h += sec('client', '🏢 العملاء', admD.clients || []) + sec('site', '📍 المواقع', admD.sites || []) +
       '<p class="muted" style="padding:0 12px">اكتب اسم العميل كامل باسم المشروع (مثلاً «ابناء سينا سولار») عشان الإنتاجية تتحسب لكل مشروع لوحده.</p>';
     h += sec('truck', '🚚 العربيات (والسواق بتاعها)', admD.trucks, '<input id="al_truckd" placeholder="السواق (اختياري)" list="al_dl"><datalist id="al_dl">' + admD.drivers.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist>') +
-      sec('driver', '🧑‍✈️ السواقين', admD.drivers) + sec('pump', '🏗 المضخات', admD.pumps) + sec('operator', '👨‍🔧 المشغلين', admD.operators) +
+      sec('driver', '🧑‍✈️ السواقين', admD.drivers) + sec('pump', '🏗 المضخات', admD.pumps) + sec('operator', '👨‍🔧 المشغلين', admD.operators) + sec('ctype', '🧱 أنواع الأسمنت', admD.ctypes || []) + sec('csrc', '🏭 مصانع الأسمنت', admD.csrcs || []) +
       '<div class="card"><h3>🧴 أنواع الإضافات (' + (admD.admtypes || []).length + ')</h3><p class="muted" style="margin:0 0 8px">النوع اللي مش موجود في المحطة (اتكتب غلط) شيله بـ ✕ — عشان محدش يختاره تاني.</p><div style="display:flex;flex-wrap:wrap;gap:6px">' +
       (admD.admtypes || []).map(function (t) { return '<span style="background:#f2f4f7;border-radius:14px;padding:5px 10px;font-size:14px">' + esc(t) + ' <a href="javascript:void 0" style="color:#c0392b;text-decoration:none" data-v="' + esc(t) + '" onclick="admDelType(this.dataset.v)">✕</a></span>'; }).join('') + '</div></div>';
     h += '<p class="muted center" style="padding:0 10px">عشان تغيّر سواق عربية: اكتب رقم العربية واسم السواق الجديد ودوس إضافة.</p>';
@@ -1855,8 +1859,8 @@ function renderSiloForm() {
     (jard ? '<p class="muted">اكتب الموجود فعلاً في السايلو بالطن (من المقياس أو بعد ما يفضى = 0). التطبيق بيظبط الحساب على الرقم ده.</p>' : '') +
     '<div class="g2"><div><label>السايلو</label><input list="silosF" value="' + esc(f.silo) + '" oninput="siloForm.silo=this.value.trim()"><datalist id="silosF">' + (S.siloSt || []).map(function (x) { return '<option value="' + esc(x.silo) + '">'; }).join('') + '</datalist></div>' +
     inp('tons', jard ? 'الموجود فعلاً (طن)' : 'الكمية (طن)', 'inputmode="decimal"') +
-    '<div><label>المصنع</label><input list="srcs" value="' + esc(f.source) + '" oninput="siloForm.source=this.value" placeholder="سينا / العريش"><datalist id="srcs">' + Object.keys(srcs).map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist></div>' +
-    '<div><label>نوع الأسمنت</label><input list="ctypes" value="' + esc(f.type) + '" oninput="siloForm.type=this.value" placeholder="OPC / SRC"><datalist id="ctypes">' + Object.keys(types).concat(['OPC', 'SRC']).filter(function (v, i, a) { return a.indexOf(v) === i; }).map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist></div>' +
+    '<div><label>المصنع</label><select onchange="siloForm.source=this.value">' + csrcOpts(f.source) + '</select></div>' +
+    '<div><label>نوع الأسمنت</label><select onchange="siloForm.type=this.value">' + ctypeOpts(f.type) + '</select></div>' +
     '<div><label>التاريخ</label><input type="date" value="' + esc(f.date) + '" onchange="siloForm.date=this.value"></div><div><label>الوقت (وقت التفريغ في السايلو)</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(f.time) + '" onchange="siloForm.time=this.value"></div>' +
     (jard ? '' : inp('bill', 'رقم البوليصة / الكارتة', 'inputmode="numeric"')) + '</div>' + inp('note', 'ملاحظات') + '</div>' +
     '<div class="bar"><button class="btn l" style="width:32%" onclick="siloForm=null;renderSilo()">رجوع</button><button class="btn g" onclick="saveSiloForm()">✅ حفظ</button></div>';
@@ -2406,7 +2410,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v115', updShown = false;
+var APP_V = 'site-sheet-v117', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
