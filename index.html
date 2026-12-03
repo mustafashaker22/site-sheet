@@ -247,6 +247,7 @@ function syncAll(force) {
           toast('🔒 الصبة #' + (res.sid || '') + ' اتقفلت من المدير — لو لسه شغال افتح صبة جديدة');
           if (view === 'rep' && cur === r) goHome();
         }
+        if (res.back && res.back.length) try { var nb = applyBack(r.data, res.back); if (nb) { save(); toast(res.kept ? '🛡 رجعت ' + res.kept + ' عربية كانت اتمسحت من الموبايل — راجعها' : '➕ اتضاف ' + nb + ' عربية من المدير'); bg(function () { if (view === 'rep' && cur === r) renderReport(); }); } } catch (e) {}
         if (res.drop) try { if (applyDrop(r.data, res.drop)) { save(); toast('✂️ المدير نقل عربيات من الصبة دي لشيت عميل تاني'); bg(function () { if (view === 'rep' && cur === r) renderReport(); }); } } catch (e) {}
         liveMsgs[r.id] = res.live || [];
         if (res.issues) {   // مشاكل لازم الفني يصححها (نفس اللي بيوصل للمدير)
@@ -866,7 +867,25 @@ function elementsUsed() {
   d.events.forEach(function (e) { if (e.element) set[e.element] = 1; });
   return Object.keys(set);
 }
-function delTruck(i) { if (confirm('تمسح العربية دي؟')) { cur.data.rows.splice(i, 1); cur.data.events.forEach(function (e) { if (e.after_row > i) e.after_row--; }); touch(); renderReport(); } }
+/** عربيات رجعت من السيرفر (اتمسحت غلط من الموبايل، أو المدير ضافها): تدخل في مكانها بالوقت */
+function sameRowC(a, b) {
+  if (a.dispatch_id && b.dispatch_id) return a.dispatch_id === b.dispatch_id;
+  var tk = function (t) { return String(t || '').replace(/\s+/g, '').toUpperCase(); }, ma = toMinC(a.exit), mb = toMinC(b.exit);
+  return tk(a.truck) === tk(b.truck) && (ma === null || mb === null ? String(a.exit || '') === String(b.exit || '') : Math.min(Math.abs(ma - mb), 1440 - Math.abs(ma - mb)) <= 15);
+}
+function toMinC(t) { var m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; }
+function applyBack(d, rows) {
+  d.rows = d.rows || []; d.events = d.events || []; var n = 0;
+  rows.forEach(function (m) {
+    if (d.rows.some(function (r) { return sameRowC(r, m); })) return;
+    var base = toMinC((d.rows[0] || {}).exit), w = function (r) { var t = toMinC(r.arrival || r.start || r.exit); if (t === null) return null; return base !== null && t < base - 360 ? t + 1440 : t; };
+    var mt = w(m), pos = d.rows.length;
+    if (mt !== null) for (var i = 0; i < d.rows.length; i++) { var t = w(d.rows[i]); if (t !== null && t > mt) { pos = i; break; } }
+    d.rows.splice(pos, 0, m); d.events.forEach(function (e) { if ((+e.after_row || 0) > pos) e.after_row = (+e.after_row) + 1; }); n++;
+  });
+  return n;
+}
+function delTruck(i) { if (confirm('تمسح العربية دي؟')) { var dr = cur.data.rows[i] || {}; (cur.data.deleted = cur.data.deleted || []).push({ truck: dr.truck || '', exit: dr.exit || '' }); cur.data.rows.splice(i, 1); cur.data.events.forEach(function (e) { if (e.after_row > i) e.after_row--; }); touch(); renderReport(); } }
 function addEvent(type) {
   var names = { pump_move: 'نقل المضخة', stop: 'وقفة', other: 'ملاحظة' };
   var t0 = nowHM();
@@ -1331,13 +1350,13 @@ function sadmHtml(R) {
   if (!G.length) return '';
   if (repDate >= today()) return '<div class="card"><h3>🧴 إضافات الموقع</h3><p class="muted">بتتكتب بعد 12 بالليل لما اليوم يخلص — اختار تاريخ امبارح من فوق.</p></div>';
   var types = admTypeList();
-  return '<div class="card"><h3>🧴 إضافات الموقع — للصبة كلها</h3><p class="muted" style="margin-top:0">لكل عميل وخلطة: إجمالي الإضافة اللي اتحطت في الموقع اليوم ده (لتر). فاضي أو 0 = مفيش.</p>' +
+  return '<div class="card"><h3>🧴 إضافات الموقع</h3><p class="muted" style="margin-top:0">لكل عميل وخلطة (ولو على كذا مضخة: لكل مضخة): إجمالي الإضافة اللي اتحطت في الموقع اليوم ده (لتر). فاضي أو 0 = مفيش.</p>' +
     G.map(function (g, i) {
       var e = sadmEdit[g.akey] || {}, t = e.t !== undefined ? e.t : (g.sadmT || ''), l = e.l !== undefined ? e.l : (g.sadmL || '');
       var o = types.slice(); if (t && o.indexOf(t) < 0) o.unshift(t);
       var m = mixBy(String(g.mix));
       return '<div style="border-bottom:1px solid #eee;padding:8px 0"><b>' + esc(g.fullClient || g.client) + '</b>' + (g.site ? ' — ' + esc(g.site) : '') +
-        '<br><span class="muted">' + (m ? 'جهد ' + esc(m.grade) + ' / محتوى ' + esc(m.cement) : 'خلطة ' + esc(g.mix || '؟')) + ' · ' + g.qty + ' م³' + (g.sadmBy ? ' · كتبها ' + esc(g.sadmBy) : '') + '</span>' +
+        '<br><span class="muted">' + (m ? 'جهد ' + esc(m.grade) + ' / محتوى ' + esc(m.cement) : 'خلطة ' + esc(g.mix || '؟')) + ' · ' + g.qty + ' م³' + (g.sadmPump ? ' · <b>مضخة ' + esc(g.sadmPump) + '</b>' : '') + (g.sadmBy ? ' · كتبها ' + esc(g.sadmBy) : '') + '</span>' +
         '<div class="g2" style="margin-top:4px"><div><label>نوع الإضافة</label><select onchange="sadmSet(\'' + esc(g.akey) + '\',\'t\',this.value)"><option value="">—</option>' +
         o.map(function (x) { return '<option' + (x === t ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
         '<div><label>الكمية (لتر)</label><input inputmode="decimal" value="' + esc(l) + '" oninput="sadmSet(\'' + esc(g.akey) + '\',\'l\',this.value)" placeholder="0"></div></div></div>';
@@ -1351,7 +1370,7 @@ function saveSadm() {
     var e = sadmEdit[g.akey], t = e.t !== undefined ? e.t : (g.sadmT || ''), l = String(e.l !== undefined ? e.l : (g.sadmL || '')).replace(',', '.').trim();
     if (l && isNaN(Number(l))) { items = null; return toast('الكمية لازم تبقى رقم: ' + (g.fullClient || g.client)); }
     if (Number(l) > 0 && !t) { items = null; return toast('اختار نوع الإضافة لـ ' + (g.fullClient || g.client)); }
-    if (items) items.push({ client: g.fullClient || g.client, site: g.site, mix: g.mix, t: t, l: l === '' ? 0 : Number(l) });
+    if (items) items.push({ client: g.fullClient || g.client, site: g.site, mix: g.smix || g.mix, t: t, l: l === '' ? 0 : Number(l) });
   });
   if (!items) return; if (!items.length) return toast('مفيش تغيير');
   if (!navigator.onLine) return toast('محتاج نت');
@@ -2207,6 +2226,20 @@ function showPours(dt, q) {
     view = 'pours'; document.getElementById('app').innerHTML = h; window.scrollTo(0, 0);
   }).catch(function () { toast('❌ مقدرتش أوصل للسيرفر'); });
 }
+function mgrRestore(sid) {
+  if (!navigator.onLine) return toast('محتاج نت');
+  toast('⏳ بيدوّر في النسخ القديمة…');
+  api({ action: 'mgrrestore', code: S.code, sid: sid }).then(function (r) {
+    if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
+    if (!(r.rows || []).length) return alert('مفيش عربيات ممسوحة من الصبة دي في النسخ الاحتياطية.');
+    var txt = r.rows.map(function (x) { return '• ' + (x.truck || '؟') + ' خروج ' + (x.exit || '—') + (x.arrival ? ' · وصول ' + x.arrival : '') + (x.start ? ' · صب ' + x.start + '→' + (x.end || '؟') : '') + (x.qty_m3 ? ' · ' + x.qty_m3 + ' م³' : ''); }).join('\n');
+    if (!confirm('العربيات دي اتمسحت من صبة #' + sid + ':\n' + txt + '\n\nأرجّعها في مكانها؟')) return;
+    api({ action: 'mgrrestore', code: S.code, sid: sid, apply: true }).then(function (r2) {
+      if (!r2 || !r2.ok) return toast('❌ ' + ((r2 && r2.error) || 'مشكلة'));
+      toast('♻️ رجعت ' + r2.rows.length + ' عربية — وهتظهر عند الفني أول ما الموبايل يتزامن'); viewPour(sid);
+    });
+  }).catch(function () { toast('⚠️ مشكلة في النت'); });
+}
 function viewPour(sid) {
   toast('⏳ …');
   api({ action: 'pour', code: S.code, sid: sid }).then(function (r) {
@@ -2227,7 +2260,7 @@ function viewPour(sid) {
     h += '</table></div>';
     if (r.printUrl) h += '<div style="padding:0 10px"><a class="btn l" style="display:block;text-align:center;text-decoration:none" target="_blank" href="' + esc(r.printUrl) + '">🖨 السايت شيت</a></div>';
     h += '<div style="padding:6px 10px 0">' + xlsxBtn('site', sid, 'Excel السايت شيت') + '</div>';
-    if (S.mgr) { splitData = d; h += '<div style="padding:0 10px 6px"><button class="btn l" onclick="mgrSplit(' + sid + ')">✂️ عربيات لعميل تاني ← شيت جديد</button></div>'; }
+    if (S.mgr) { splitData = d; h += '<div style="padding:0 10px 6px" class="g2"><button class="btn l" onclick="mgrSplit(' + sid + ')">✂️ عربيات لعميل تاني ← شيت جديد</button><button class="btn l" onclick="mgrRestore(' + sid + ')">♻️ رجّع عربيات اتمسحت</button></div>'; }
     if (S.mgr) h += '<div style="padding:0 10px" class="g2"><button class="btn g" onclick="mgrOpenPour(' + sid + ')">👁 افتحها زي الفني / عدّل</button>' +
       (d.qa ? '<span class="st f" style="text-align:center;padding:10px">✅ معتمدة — ' + esc(d.qa.name) + '</span>' : r.status === 'مأكد' ? '<button class="btn" onclick="mgrApprove(' + sid + ')">✅ اعتماد</button>' : '<button class="btn r" onclick="mgrClose(' + sid + ')">🔒 قفل الصبة (خلصت)</button>') + '</div>' +
       ((d.edits || []).length ? '<div class="card"><b>✏️ تعديلات المدير:</b><br>' + d.edits.map(function (e) { return '<span class="muted">' + esc(e.at) + ' — ' + esc(e.by) + ': ' + esc(e.what) + '</span>'; }).join('<br>') + '</div>' : '');
@@ -2637,7 +2670,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v126', updShown = false;
+var APP_V = 'site-sheet-v129', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
