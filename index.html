@@ -1894,21 +1894,41 @@ function syncSilo(force) {
     if (!r || !r.ok) return toast('⚠️ ' + ((r && r.error) || 'مشكلة'));
     pend.forEach(function (d) { d.synced = true; }); S.siloQ = (S.siloQ || []).filter(function (d) { return !d.synced; });
     if (pend.length) { S.siloLock = Date.now(); toast('✅ اتحفظ على السيرفر: ' + pend.map(function (d) { var x = (r.silos || []).filter(function (y) { return String(y.silo) === String(d.silo); })[0]; return 'سايلو ' + d.silo + (x ? ' = ' + x.total + ' طن' : ''); }).join(' · ')); }
-    S.siloSt = r.silos || []; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; siloMoves = r.moves || []; if (r.siloWarn) S.siloWarn = r.siloWarn; save();
+    S.siloSt = r.silos || []; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; siloMoves = r.moves || []; if (r.siloPend) S.siloPend = r.siloPend; if (r.siloWarn) S.siloWarn = r.siloWarn; save();
     if (view === 'silo' && !siloForm) renderSilo(); else if (view === 'home') render();
   }).catch(function () { setNet(); });
+}
+/** المدير: تصحيحات السايلو المستنية اعتماده */
+function siloPendCard() {
+  var P = S.siloPend || []; if (!S.mgr || !P.length) return '';
+  return '<div class="card" style="border:2px solid #e67e22;padding:0"><div style="padding:8px 12px;font-weight:bold;background:#fff4e5">📏 تصحيح سايلو مستني اعتمادك (' + P.length + ') — مش متحسب في الرصيد لحد ما توافق</div>' +
+    P.map(function (m) {
+      var d = m.book !== undefined && m.book !== null ? Math.round((m.tons - m.book) * 10) / 10 : null;
+      return '<div style="padding:8px 12px;border-bottom:1px solid #eee"><b>سايلو ' + esc(m.silo) + ' = ' + m.tons + ' طن</b> <span class="muted">(' + (m.kind === 'بداية' ? 'بداية مدة' : 'جرد') + ')</span>' +
+        (d !== null ? '<br><span class="muted">الرصيد دلوقتي ' + m.book + ' طن ← ' + (d > 0 ? 'هيزود ' + d : d < 0 ? 'هينقّص ' + (-d) : 'مفيش فرق') + '</span>' : '') +
+        '<br><span class="muted">' + esc(m.by) + ' · ' + esc(m.date + ' ' + m.time) + (m.note ? ' · ' + esc(m.note) : '') + '</span>' +
+        '<div class="g2" style="margin-top:6px"><button class="btn g mini" onclick="siloAppr(\'' + esc(m.id) + '\',true)">✅ اعتماد</button><button class="btn r mini" onclick="siloAppr(\'' + esc(m.id) + '\',false)">✕ إلغاء</button></div></div>';
+    }).join('') + '</div>';
+}
+function siloAppr(id, on) {
+  if (!navigator.onLine) return toast('محتاج نت');
+  if (!on && !confirm('إلغاء التصحيح ده؟ (هيفضل في السجل متشطب)')) return;
+  api({ action: 'admin', code: S.code, op: 'siloappr', ids: [id], on: on }).then(function (r) {
+    if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
+    S.siloPend = r.pend || []; if (r.silos) S.siloSt = r.silos; if (r.moves) siloMoves = r.moves; save(); toast(on ? '✅ اتعتمد — اتحسب في الرصيد' : '✕ اتلغى'); render();
+  }).catch(function () { toast('⚠️ مشكلة في النت'); });
 }
 function renderSilo() {
   if (admForm) return renderAdmForm();
   if (countForm) return renderCount();
   if (siloForm) return renderSiloForm();
   var pend = (S.siloQ || []).filter(function (d) { return !d.synced; });
-  var h = (countResult && Date.now() - countResult.at < 15 * 60000 ? countResult.html : '') + '<div style="padding:10px 10px 0"><button class="btn g big" style="width:100%" onclick="newCount()">📋 الجرد اليومي (كل الخامات)</button></div>' +
+  var h = siloPendCard() + (countResult && Date.now() - countResult.at < 15 * 60000 ? countResult.html : '') + '<div style="padding:10px 10px 0"><button class="btn g big" style="width:100%" onclick="newCount()">📋 الجرد اليومي (كل الخامات)</button></div>' +
     '<div style="padding:8px 10px 0" class="g2"><button class="btn" style="background:#5b2c83" onclick="showBook()">📊 الدفتري والفعلي</button><button class="btn l" onclick="newCount(\'بداية\')">📌 بداية المدة</button></div>' +
     '<div style="padding:8px 10px" class="g2"><button class="btn l" onclick="newSilo(\'استلام\')">🚛 استلام أسمنت</button><button class="btn l" onclick="newSilo(\'جرد\')">📏 تصحيح سايلو</button><button class="btn l" onclick="newAdm(\'توريد\')">🧴 توريد إضافات</button><button class="btn l" onclick="newAdm(\'جرد\')">📏 تصحيح إضافة</button></div>' +
     siloCards(false) + admCards() + (pend.length ? '<p class="center muted">⏳ ' + pend.length + ' حركة مستنية نت</p>' : '') +
     '<div class="card"><h3>آخر الحركات</h3>' + (siloMoves.length ? siloMoves.map(function (m) {
-      return '<div style="border-bottom:1px solid #eee;padding:6px 0">' + (m.kind === 'بداية' ? '📌 بداية مدة' : m.kind === 'جرد' ? '📏 جرد' : (m.adm ? '🧴 توريد' : '🚛 استلام')) + ' — ' + (m.adm ? '' : 'سايلو ') + esc(m.silo) + ': <b>' + m.tons + ' ' + (m.unit || 'طن') + '</b> ' + esc((m.source || '') + ' ' + (m.type || '')) +
+      return '<div style="border-bottom:1px solid #eee;padding:6px 0' + (m.cancelled ? ';opacity:.5;text-decoration:line-through' : '') + '">' + (m.pend ? '<span class="st p">🕓 مستني اعتماد المدير</span> ' : m.cancelled ? '<span class="st p">✕ ملغي</span> ' : '') + (m.kind === 'بداية' ? '📌 بداية مدة' : m.kind === 'جرد' ? '📏 جرد' : (m.adm ? '🧴 توريد' : '🚛 استلام')) + ' — ' + (m.adm ? '' : 'سايلو ') + esc(m.silo) + ': <b>' + m.tons + ' ' + (m.unit || 'طن') + '</b> ' + esc((m.source || '') + ' ' + (m.type || '')) +
         '<br><span class="muted">' + esc(m.date + ' ' + m.time) + ' · ' + esc(m.by) + (m.bill ? ' · بوليصة ' + esc(m.bill) : '') + (m.note ? ' · ' + esc(m.note) : '') + '</span></div>';
     }).join('') : '<p class="muted">' + (navigator.onLine ? '…' : 'محتاج نت') + '</p>') + '</div>' +
     '<p class="muted" style="padding:0 14px">الحساب: كل عربية بتخصم (الكمية × أسمنت الرتبة) من السايلو اللي اتكتب في خروجها، واللي دخل الأول بيتصرف الأول. ده تقدير — اعمل جرد كل فترة (أو لما السايلو يفضى) عشان يتظبط.</p>' +
@@ -1945,10 +1965,11 @@ function saveSiloForm() {
   var st = (S.siloSt = S.siloSt || []).filter(function (x) { return String(x.silo) === String(f.silo); })[0];
   if (!st) { st = { silo: f.silo, kg: 400, layers: [] }; S.siloSt.push(st); }
   S.siloLock = Date.now();
-  if (f.kind === 'جرد') { var l0 = st.layers[st.layers.length - 1] || {}; st.layers = t ? [{ type: f.type || l0.type || '', source: f.source || l0.source || '', tons: t }] : []; st.total = t; }
+  if (f.kind === 'جرد' && S.mgr) { var l0 = st.layers[st.layers.length - 1] || {}; st.layers = t ? [{ type: f.type || l0.type || '', source: f.source || l0.source || '', tons: t }] : []; st.total = t; }
   if (f.kind === 'استلام') { var l = st.layers[st.layers.length - 1]; if (l && l.type === f.type && l.source === f.source) l.tons += t; else st.layers.push({ type: f.type, source: f.source, tons: t }); }
   if (f.kind === 'استلام') st.total = Math.round(((+st.total || 0) + t) * 10) / 10;
   save(); siloForm = null; renderSilo(); syncSilo(false);
+  if (f.kind === 'جرد' && !S.mgr) return toast('📏 التصحيح اتبعت للمدير — مش هيتحسب في الرصيد غير لما يوافق');
   toast(navigator.onLine ? '⏳ بيتحفظ… سايلو ' + f.silo + ' = ' + (f.kind === 'جرد' ? t : st.total) + ' طن' : '📴 اتحفظ — هيتبعت أول ما النت يرجع');
 }
 
@@ -2075,7 +2096,7 @@ function dashLoad(force) {
   if (!navigator.onLine || (!force && Date.now() - dashAt < 120000)) return; dashAt = Date.now();
   api({ action: 'prod', code: S.code, items: [] }).then(function (r) {
     if (!r || !r.ok) return;
-    S.prodToday = r.today || []; if (r.silos) setSilos(r.silos); if (r.admix) S.admix = r.admix; if (r.mixes) S.mixes = r.mixes; if (r.prodUrl) S.prodUrl = r.prodUrl; save();
+    S.prodToday = r.today || []; if (r.silos) setSilos(r.silos); if (r.admix) S.admix = r.admix; if (r.mixes) S.mixes = r.mixes; if (r.prodUrl) S.prodUrl = r.prodUrl; if (r.siloPend) S.siloPend = r.siloPend; save();
     if (view === 'home' && (S.mgrTab || 'ops') === 'ops' && !supForm) render();
   }).catch(function () {});
   pullCurSilo && setTimeout(function () { try { pullCurSilo(); } catch (e) {} }, 200);
@@ -2124,6 +2145,7 @@ function dashCard() {
   var cubeT = cubeTakenHtml();
   var box = function (t, b) { return '<div style="margin-top:8px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">' + t + '</div>' + b + '</div>'; };
   return '<div class="card" style="padding:10px 12px;border-top:4px solid #1f4e78"><div class="row" style="justify-content:space-between"><b>📌 الوضع دلوقتي</b><a href="javascript:void 0" class="muted" style="font-size:13px" onclick="dashLoad(true);toast(\'⏳ بيحدّث…\')">🔄 تحديث</a></div>' +
+    ((S.siloPend || []).length ? '<div onclick="openSilo()" style="cursor:pointer;margin-top:8px;background:#fff4e5;border:2px solid #e67e22;border-radius:8px;padding:6px 10px;font-weight:bold;color:#8a4b00">📏 ' + S.siloPend.length + ' تصحيح سايلو مستني اعتمادك ←</div>' : '') +
     box('🧪 الخلطات الشغالة', mixT) + box('🧱 مكعبات اتاخدت النهارده', cubeT) + box('🏭 السايلوهات', siloT) + box('🧴 الإضافات (الرصيد)', admT) + '</div>';
 }
 /** المكعبات اللي اتاخدت النهارده (للمدير والمشرف) */
@@ -2603,7 +2625,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v124', updShown = false;
+var APP_V = 'site-sheet-v125', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
