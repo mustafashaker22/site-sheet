@@ -1336,9 +1336,10 @@ function renderProdRep() {
     h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + ' يوم من الشهر</div>' : '') + '</div></div></div>' +
       '<div class="card"><table style="width:100%;border-collapse:collapse;font-size:.9em"><tr style="background:#eef1f4"><th>العميل</th><th>الموقع</th><th>الخلطة</th><th>م³</th><th>إضافة</th><th>المضخات</th></tr>' +
       R.rows.map(function (g) {
-        return '<tr style="border-bottom:1px solid #eee"><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.mix || '') + '</td><td><b>' + g.qty + '</b></td><td>' + esc(g.adm) + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
+        return '<tr style="border-bottom:1px solid #eee;cursor:pointer" data-c="' + esc(g.fullClient || g.client) + '" onclick="dlGo(repDate,this.dataset.c)"><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.mix || '') + '</td><td><b>' + g.qty + '</b></td><td>' + esc(g.adm) + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
           Object.keys(g.pumps).map(function (p) { return esc(p) + ': ' + g.pumps[p]; }).join('<br>') + '</td></tr>';
       }).join('') + '</table>' + (R.rows.length ? '' : '<p class="center muted">مفيش عربيات اليوم ده</p>') +
+      (R.rows.length ? '<p class="muted" style="margin:6px 0 0">👆 دوس على أي سطر تطلعلك عربياته بمواعيدها وتعدّل.</p>' : '') +
       (R.hasUnknown ? '<p class="muted">؟ = عربيات مش مربوطة بسايت شيت، فمش معروف اتصبت بأنهي مضخة.</p>' : '') + '</div>' + sadmHtml(R) +
       (repData.url ? '<div style="padding:0 10px"><a class="btn g big" style="display:block;text-align:center;text-decoration:none;padding:12px" target="_blank" href="' + esc(repData.url) + '">🖨 طباعة التقرير (F-01-13)</a></div>' : '') +
       '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('prodrep', repDate, 'Excel التقرير') + xlsxBtn('day', repDate, 'كل تقارير اليوم') + '</div>';
@@ -1875,6 +1876,7 @@ function syncDispatch(force) {
     syncing = false;
     if (S.disp.some(function (d) { return !d.synced && pend.indexOf(d) < 0; })) setTimeout(function () { syncDispatch(false); }, 300);
     if (res && res.ok && res.tiss) S.tiss = res.tiss;
+    if (res && res.ok && res.late) S.late = res.late;
     if (res && res.ok) { dlAt = 0; pend.forEach(function (d) { d.synced = true; }); if (res.curSilo !== undefined) S.curSilo = res.curSilo; if (res.dups && res.dups.length) { var dd = pend.filter(function (d) { return res.dups.some(function (x) { return x.indexOf((d.truck || '') + ' ' + (d.exit || '')) === 0; }); }).map(function (d) { return d.id; }); S.disp = S.disp.filter(function (d) { return dd.indexOf(d.id) < 0; }); alert('⚠️ متسجلة قبل كده — مااتضافتش تاني:\n' + res.dups.join('\n')); } S.dispToday = res.today || []; S.nodisp = res.nodisp || []; S.divq = res.divq || []; if (res.shiftInfo) S.shiftInfo = res.shiftInfo; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; if (res.siloWarn) S.siloWarn = res.siloWarn; if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs; if (res.plantUrl) S.plantUrl = res.plantUrl; save(); setNet(); bg(function () { if (!supForm && view !== 'pours' && view !== 'pour') render(); }); }
     else toast('⚠️ ' + ((res && res.error) || 'مشكلة في الإرسال'));
   }).catch(function () { syncing = false; setNet(); });
@@ -1904,6 +1906,11 @@ function renderSup() {
       '<br><span class="muted">الفني: ' + esc(e.tech || '') + ' · صبة #' + esc(e.sid) + ' · ' + esc(e.date || '') + '</span>' +
       '<div style="margin-top:6px"><button class="btn g" onclick="nodAdd(' + i + ')">➕ سجّل خروجها</button></div></div>';
   }).join('') + '<div class="muted" style="margin-top:4px">لو رقم العربية أو الوقت غلط عند الفني، كلّمه يصحّحه وهتختفي من هنا.</div></div>' + h;
+  var lt = (S.late || []);
+  if (lt.length) h = '<div class="card" style="border:2px solid #e67e22;background:#fff8ef"><b>🚚 عربيات خرجت ومحدش سجّل وصولها:</b>' + lt.map(function (e) {
+    return '<div style="padding:5px 0;border-bottom:1px solid #f3d9b5"><b>' + esc(e.truck) + '</b> خرجت ' + esc(e.exit) + ' لـ ' + esc(e.client) + (e.site ? ' (' + esc(e.site) + ')' : '') + ' — من <b>' + esc(e.mins) + ' دقيقة</b>' +
+      '<br><span class="muted" style="font-size:13px">' + (e.tech ? 'الفني: ' + esc(e.tech) + ' · ' : '') + 'خرّجها: ' + esc(e.by || '') + '</span></div>';
+  }).join('') + '<div class="muted" style="margin-top:4px">الفني اتبلّغ كمان. لو العربية عطلت أو راحت مكان تاني عدّلها من الخروج.</div></div>' + h;
   var ti = (S.tiss || []);
   if (ti.length) h = '<div class="card" style="border:2px solid #c0392b;background:#fdf2f2"><b>✏️ فنيين عندهم حاجة محتاجة تتراجع:</b>' + ti.map(function (e) {
     return '<div style="padding:6px 0;border-bottom:1px solid #f2caca"><b>' + esc(e.tech) + '</b> — ' + esc(e.client) + (e.site ? ' (' + esc(e.site) + ')' : '') + '<br><span style="font-size:13px">' + e.list.map(esc).join('<br>') + '</span></div>';
@@ -1941,6 +1948,17 @@ function renderSup() {
     '<button class="btn l" style="padding:6px 12px" onclick="dlShift(1)"' + ((dlDate || today()) >= today() ? ' disabled' : '') + '>▶</button></div>' +
     '<div class="muted" style="padding:0 12px 6px;font-size:13px">' + ((dlDate || today()) === today() ? 'عربيات النهارده — كل المشرفين' : 'عربيات يوم ' + esc(dlDate)) + ' · ' + list.length + ' عربية · ' +
     list.filter(function (d) { return !d.cancelled && d.status !== 'ملغية'; }).reduce(function (a, d) { return a + (+d.qty_m3 || 0); }, 0) + ' م³' + (dlBusy ? ' · ⏳' : '') + '</div>';
+  // فلتر بالعميل: تختار العميل تطلع عربياته بمواعيدها بس (للمراجعة والتعديل)
+  var cg = {}; list.forEach(function (d) { if (d.cancelled || d.status === 'ملغية') return; var c = d.client || '؟'; cg[c] = cg[c] || { n: 0, q: 0 }; cg[c].n++; cg[c].q += +d.qty_m3 || 0; });
+  var cks = Object.keys(cg).sort(function (a, b) { return cg[b].q - cg[a].q; });
+  if (dlClient && !cg[dlClient]) { cg[dlClient] = { n: 0, q: 0 }; cks.push(dlClient); }
+  if (cks.length > 1 || dlClient) h += '<div style="padding:0 10px 8px;display:flex;flex-wrap:wrap;gap:6px">' +
+    '<button class="btn ' + (dlClient ? 'l' : '') + '" style="padding:5px 10px;font-size:13px" onclick="dlClient=\'\';render()">الكل</button>' +
+    cks.map(function (c) { return '<button class="btn ' + (dlClient === c ? '' : 'l') + '" style="padding:5px 10px;font-size:13px" data-c="' + esc(c) + '" onclick="dlClient=this.dataset.c;render()">' + esc(c.replace(/^أ?ا?بناء سينا[ء]?\s*-?\s*/, '') || c) + ' <b>' + cg[c].q + '</b> <span style="opacity:.7">(' + cg[c].n + ')</span></button>'; }).join('') + '</div>';
+  if (dlClient) {
+    list = list.filter(function (d) { return d.client === dlClient; }).sort(function (a, b) { return String(a.exit || '').localeCompare(String(b.exit || '')); });
+    h += '<div class="muted" style="padding:0 12px 6px"><b>' + esc(dlClient) + '</b> — ' + list.length + ' عربية بالترتيب. دوس على أي عربية تعدّلها.</div>';
+  }
   h += '<div class="card list" style="padding:0">' + (list.map(function (d) {
     var sv = d._srv ? d : (srv[d.id] || {}), st = d.cancelled ? '<span class="st p">ملغية</span>' : !d.synced ? '<span class="st p">⏳ مستنية نت</span>' :
       (sv.status === 'بدون فني' || d.notech) ? '<span class="st p">🚫 بدون فني · ' + esc(d.method || 'مزراب') + (d.pump ? ' ' + esc(d.pump) : '') + '</span>' :
@@ -2126,7 +2144,9 @@ function editDispatch(id) {
   if (d) { supForm = JSON.parse(JSON.stringify(d)); render(); }
 }
 // ===== قايمة خروج العربيات: من السيرفر (كل المشرفين) + اللي على الموبايل ولسه متبعتش — بالتاريخ =====
-var dlDate = '', dlBusy = false, dlAt = 0;
+var dlDate = '', dlBusy = false, dlAt = 0, dlClient = '';
+// من الإنتاجية: دوس على سطر → عربيات العميل ده في اليوم ده
+function dlGo(date, client) { view = 'home'; supForm = null; dlDate = date && date < today() ? date : ''; dlClient = client || ''; dlAt = 0; render(); setTimeout(function () { var el = document.querySelector('#app .list'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300); }
 function dlList() {
   var dd = dlDate || today(), day = S.dispDay && S.dispDay.date === dd ? S.dispDay.items : null, out = [], seen = {};
   if (!dlBusy && (!day || Date.now() - dlAt > 60000)) setTimeout(dlLoad, 50);
@@ -2370,7 +2390,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v111', updShown = false;
+var APP_V = 'site-sheet-v113', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
