@@ -205,7 +205,7 @@ function purgeBefore(t) {
 var syncing = false;
 function syncAll(force) {
   setNet();
-  if (syncing || !navigator.onLine || !S.api || !S.code) return;
+  if (syncing || !navigator.onLine || !S.api || !S.code || S.role === 'view') return;
   if (S.role === 'sup') { if ((S.prod || []).some(function (d) { return !d.synced; }) || force) syncProd(false); if ((S.siloQ || []).some(function (d) { return !d.synced; })) syncSilo(false); return syncDispatch(force); }
   var ids = S.order.filter(function (id) {
     var r = S.reports[id]; if (!r || r.closedSynced) return false;
@@ -321,8 +321,8 @@ function touch() { if (!cur) return; cur.updatedAt = Date.now(); save(); setNet(
 
 // ===================== الشاشات =====================
 function render() {
-  if (S.role !== 'sup' && view === 'home') try { autoClean(12); } catch (e) {}
-  document.getElementById('who').textContent = S.name ? (S.mgr ? '👔 المدير: ' : S.role === 'sup' ? 'المشرف: ' : 'الفني: ') + S.name : '';
+  if (S.role !== 'sup' && S.role !== 'view' && view === 'home') try { autoClean(12); } catch (e) {}
+  document.getElementById('who').textContent = S.name ? (S.mgr ? '👔 المدير: ' : S.role === 'sup' ? 'المشرف: ' : S.role === 'view' ? '🏢 ' : 'الفني: ') + S.name : '';
   setNet();
   if (!S.api) return renderNoApi();
   if (!S.code) return renderLogin();
@@ -330,6 +330,7 @@ function render() {
     if (view === 'rep') return renderReport(); if (view === 'head') return renderHeader();
     if (view === 'left' && leftForm) return renderLeft(); if (view === 'move' && moveForm) return renderMove(); if (view === 'pump' && pumpForm) return renderPump();
   }
+  if (S.role === 'view') return renderView();
   if (S.mgr && view === 'act') return renderAct();
   if (S.mgr && view === 'mdisp') return renderMDisp();
   if (S.mgr && view === 'admin') return renderAdmin();
@@ -364,7 +365,7 @@ function login() {
   toast('⏳ بيتأكد…');
   api({ action: 'login', code: c }).then(function (r) {
     if (!r.ok) return toast('❌ ' + (r.error || 'الكود غلط'));
-    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; if (r.shiftInfo) S.shiftInfo = r.shiftInfo; if (r.curSilo !== undefined) S.curSilo = r.curSilo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); syncAll(true); restoreMine(true);
+    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; if (r.shiftInfo) S.shiftInfo = r.shiftInfo; if (r.curSilo !== undefined) S.curSilo = r.curSilo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); if (S.role !== 'view') { syncAll(true); restoreMine(true); }
   }).catch(function () { toast('❌ مقدرتش أوصل للسيرفر'); });
 }
 /** عربية جديدة خرجت للفني: صوت/اهتزاز + إشعار على الموبايل */
@@ -1401,11 +1402,19 @@ function cbHead(x) {
   return '<b>' + esc(x.client) + '</b>' + (x.site ? ' <span class="muted">— ' + esc(x.site) + '</span>' : '') + '<br><span class="muted">صب ' + esc(x.pour) + ' · <b>' + x.age + ' يوم</b> (ميعادها ' + esc(x.due) + ')' +
     (late ? ' <b style="color:#c0392b">متأخرة</b>' : '') + ' · جهد ' + esc(x.grade || '؟') + (x.cement ? '/' + esc(x.cement) : '') + (x.truck ? ' · ' + esc(x.truck) : '') + '</span>';
 }
+function cbAppr(id, on) {
+  if (!navigator.onLine) return toast('محتاج نت');
+  api({ action: 'cubeappr', code: S.code, id: id, on: on }).then(function (r) {
+    if (!r.ok) return toast('❌ ' + (r.error || '')); toast(on ? '✅ اتعتمدت — ظاهرة للإدارة' : '↩ اتلغى الاعتماد'); cbLoad();
+  }).catch(function () { toast('⚠️ مشكلة في النت'); });
+}
 function cbCard(x, editable) {
   var c = x.calc || {}, open = editable && cbOpen[x.id];
   if (!open) {
     var res = x.crushed ? '<div style="margin-top:4px">' + (c.st || []).filter(function (v) { return v; }).join(' · ') + ' ← المتوسط <b>' + (c.avg || '؟') + '</b> (' + (c.pct || '؟') + '%)' +
       (c.warn && c.warn.length ? '<br><span style="color:#c0392b">' + c.warn.map(esc).join('<br>') + '</span>' : ' ✅') + '<br><span class="muted">كسّرها: ' + esc(x.tech) + '</span></div>' : '';
+    if (x.crushed) res += S.mgr ? '<div style="margin-top:6px">' + (x.appr ? '<span class="st f">✅ معتمدة — ' + esc(x.appr) + '</span> <button class="btn l mini" onclick="event.stopPropagation();cbAppr(\'' + x.id + '\',false)">↩ إلغاء</button>' : '<button class="btn g mini" onclick="event.stopPropagation();cbAppr(\'' + x.id + '\',true)">✅ اعتماد (تظهر للإدارة)</button>') + '</div>'
+      : (x.appr ? '<div class="muted" style="font-size:12px">✅ معتمدة</div>' : '<div class="muted" style="font-size:12px">🕓 مستنية اعتماد مدير الجودة</div>');
     return '<div class="it" style="display:block" onclick="cbOpen[\'' + x.id + '\']=1;renderCubes()">' + cbHead(x) + res + (x.crushed ? '' : '<div style="margin-top:6px"><span class="st p">✏️ دوس عشان تسجّل التكسير</span></div>') + '</div>';
   }
   var row = function (j) {
@@ -1459,6 +1468,7 @@ function renderCubes() {
   else if (cbD.err) h += '<p class="center" style="color:#c0392b">⚠️ ' + esc(cbD.err) + '</p>';
   else {
     if (cbD.printUrl) h += '<div style="padding:0 10px 8px"><a class="btn l" style="display:block;text-align:center;text-decoration:none" target="_blank" href="' + esc(cbD.printUrl) + '">🖨 تقرير تكسير يوم ' + esc(d) + ' (F-01-12)</a></div>';
+    if (S.mgr && cbD.pend && cbD.pend.length) h += '<div class="card" style="padding:0;border:2px solid #27ae60"><div style="padding:8px 12px;font-weight:bold;background:#eaf6ee">🕓 نتايج مستنية اعتمادك (' + cbD.pend.length + ') — بعد الاعتماد تظهر للإدارة</div>' + cbD.pend.map(function (x) { return cbCard(x, false); }).join('') + '</div>';
     h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold;background:#fff4e5">⏰ مطلوب تكسيره' + (d === today() ? ' النهارده' : ' لحد ' + esc(d)) + ' (' + cbD.due.length + ')</div>' +
       (cbD.due.map(function (x) { return cbCard(x, true); }).join('') || '<p class="muted center" style="padding:12px">مفيش ✅</p>') + '</div>';
     h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold;background:#eaf6ee">✅ اتكسر يوم ' + esc(d) + ' (' + cbD.done.length + ')</div>' +
@@ -1477,6 +1487,42 @@ function renderCubes() {
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="cbLoad()">🔄 تحديث</button><button class="btn l" onclick="view=\'home\';render()">رجوع</button></div>';
   document.getElementById('app').innerHTML = h;
   Object.keys(cbOpen).forEach(function (id) { try { cbLive(id); } catch (e) {} });
+}
+// ===================== الإدارة (عرض بس): نتايج المكعبات المعتمدة =====================
+var vw = { from: '', to: '', client: '', d: null, busy: false };
+function vwLoad() {
+  if (!navigator.onLine) { vw.d = { err: 'محتاج نت' }; return renderView(); }
+  vw.busy = true; renderView();
+  api({ action: 'vcubes', code: S.code, from: vw.from, to: vw.to, client: vw.client }).then(function (r) {
+    vw.busy = false; vw.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; if (r && r.ok) { vw.from = r.from; vw.to = r.to; } renderView();
+  }).catch(function () { vw.busy = false; vw.d = { err: 'مشكلة في النت' }; renderView(); });
+}
+function renderView() {
+  if (!vw.d && !vw.busy) { setTimeout(vwLoad, 50); }
+  var d = vw.d || {}, rows = d.rows || [];
+  var h = '<div class="card"><h3 style="margin-top:0">🧱 نتايج تكسير المكعبات</h3><p class="muted" style="margin:0">النتايج المعتمدة من مدير الجودة بس.</p>' +
+    '<div class="g2" style="margin-top:8px"><div><label>من (تاريخ التكسير)</label><input type="date" value="' + esc(vw.from) + '" onchange="vw.from=this.value;vwLoad()"></div><div><label>لـ</label><input type="date" value="' + esc(vw.to) + '" max="' + today() + '" onchange="vw.to=this.value;vwLoad()"></div></div>';
+  var cls = {}; rows.forEach(function (x) { cls[x.client] = (cls[x.client] || 0) + 1; });
+  if (Object.keys(cls).length > 1 || vw.client) h += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="btn mini ' + (vw.client ? 'l' : '') + '" onclick="vw.client=\'\';vwLoad()">الكل</button>' +
+    Object.keys(cls).map(function (c) { return '<button class="btn mini ' + (vw.client === c ? '' : 'l') + '" data-c="' + esc(c) + '" onclick="vw.client=this.dataset.c;vwLoad()">' + esc(c) + ' (' + cls[c] + ')</button>'; }).join('') + '</div>';
+  h += '</div>';
+  if (vw.busy) h += '<p class="center muted">⏳ بيحمّل…</p>';
+  else if (d.err) h += '<p class="center" style="color:#c0392b">⚠️ ' + esc(d.err) + '</p>';
+  else if (!rows.length) h += '<p class="center muted" style="padding:20px">مفيش نتايج معتمدة في الفترة دي</p>';
+  else {
+    var ok28 = rows.filter(function (x) { return x.age >= 28; }), pass = ok28.filter(function (x) { return x.avg && x.grade && x.avg >= x.grade; }).length;
+    if (ok28.length) h += '<div class="card" style="text-align:center"><b>نتايج 28 يوم: ' + pass + ' من ' + ok28.length + ' مطابقة للإجهاد المطلوب</b></div>';
+    h += '<div class="card" style="padding:0">' + rows.map(function (x) {
+      var good = x.avg && x.grade && (x.age >= 28 ? x.avg >= x.grade : x.pct >= 65);
+      return '<div style="padding:10px 12px;border-bottom:1px solid #eee"><div class="row" style="justify-content:space-between"><b>' + esc(x.client) + (x.site ? ' — ' + esc(x.site) : '') + '</b>' +
+        '<span class="st ' + (good ? 'f' : 'p') + '">' + x.age + ' يوم · ' + (x.pct || '؟') + '%</span></div>' +
+        '<div class="muted">صب ' + esc(x.pour) + ' · كسر ' + esc(x.crushed) + ' · جهد ' + esc(x.grade) + (x.cement ? '/' + esc(x.cement) : '') + (x.ctype ? ' · ' + esc(x.ctype) : '') + '</div>' +
+        '<div style="margin-top:3px">المكعبات: ' + (x.st || []).filter(function (v) { return v; }).join(' · ') + ' ← المتوسط <b>' + (x.avg || '؟') + '</b> كجم/سم²</div>' +
+        '<div class="muted" style="font-size:12px">✅ اعتمدها: ' + esc(x.appr) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="vwLoad()">🔄 تحديث</button><button class="btn l" onclick="logout()">خروج</button></div>';
+  document.getElementById('app').innerHTML = h;
 }
 // ===================== المدير =====================
 var actItems = null, mdispItems = null, mdispDate = null;
@@ -1518,13 +1564,13 @@ function renderAdmin() {
   if (!admD) h += '<p class="center muted">…</p>';
   else if (admTab === 'users') {
     h += '<div class="card"><h3>➕ فني / مشرف جديد</h3><label>الاسم</label><input id="auName" placeholder="الاسم بالكامل">' +
-      '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option></select></div>' +
+      '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option><option value="عرض">🏢 إدارة (عرض المكعبات المعتمدة بس)</option></select></div>' +
       '<div><label>الكود (اختياري)</label><input id="auCode" inputmode="numeric" placeholder="سيبه فاضي = يتعمل لوحده"></div></div>' +
       '<div style="height:8px"></div><button class="btn" onclick="admAddUser()">➕ إضافة</button></div>';
-    var grp = { 'مشرف': [], 'فني': [], 'مدير': [] };
+    var grp = { 'مشرف': [], 'فني': [], 'مدير': [], 'عرض': [] };
     admD.users.forEach(function (x) { (grp[x.role] || grp['فني']).push(x); });
-    ['مشرف', 'فني'].forEach(function (g) {
-      h += '<div class="card list" style="padding:0"><h3 style="padding:10px 10px 0">' + (g === 'مشرف' ? '🧑‍💼 المشرفين' : '👷 الفنيين') + ' (' + grp[g].filter(function (x) { return x.status === 'فعال'; }).length + ' فعال)</h3>' +
+    ['مشرف', 'فني', 'عرض'].forEach(function (g) {
+      h += '<div class="card list" style="padding:0"><h3 style="padding:10px 10px 0">' + (g === 'مشرف' ? '🧑‍💼 المشرفين' : g === 'عرض' ? '🏢 الإدارة (عرض بس)' : '👷 الفنيين') + ' (' + grp[g].filter(function (x) { return x.status === 'فعال'; }).length + ' فعال)</h3>' +
         grp[g].map(function (x) {
           var off = x.status === 'موقوف', k = esc(x.name);
           return '<div class="it" style="' + (off ? 'opacity:.55' : '') + '"><div><b>' + k + '</b>' + (off ? ' <span style="color:#c0392b">⛔ موقوف</span>' : '') +
@@ -1905,12 +1951,19 @@ function renderSup() {
   var cbN = S.cubeDue || 0, cbBtn = '<button class="btn l" style="position:relative" onclick="openCubes()">🧱 المكعبات' + (cbN ? ' <b style="background:#c0392b;color:#fff;border-radius:10px;padding:0 7px;font-size:13px">' + cbN + '</b>' : '') + '</button>';
   var swBtn = '<button class="btn l" style="width:100%;background:#fff4e5;color:#8a4b00" onclick="siloSwitch()">🏭 شغالين من سايلو <b>' + esc((S.curSilo && S.curSilo.s) || '—') + '</b> · 🔄 تغيير السايلو</button>';
   var h;
-  if (S.mgr) {   // المدير: أقسام مرتبة
+  if (S.mgr) {   // المدير: 4 أقسام بشريط تحت — التشغيل هو الرئيسية
     var sec = function (t, body) { return '<div class="card" style="padding:10px"><div class="muted" style="font-weight:bold;margin-bottom:6px">' + t + '</div>' + body + '</div>'; };
-    h = sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn) +
-      sec('📊 التقارير والجودة', '<div class="g2"><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '<button class="btn l" onclick="openMDisp()">🚚 كل خروج اليوم</button><button class="btn l" onclick="openAct()">📜 سجل النشاط</button></div>') +
-      sec('🏭 المخزون والخلطات', '<div class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button></div>' + siloCards(true)) +
-      sec('⚙️ الإدارة', '<button class="btn l" style="width:100%;background:#e3f1e6" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات</button>');
+    var tab = S.mgrTab || 'ops';
+    if (tab !== 'ops') {
+      var body = tab === 'rep' ? sec('📊 التقارير والجودة', '<div class="g2"><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '<button class="btn l" onclick="openMDisp()">🚚 كل خروج اليوم</button><button class="btn l" onclick="openAct()">📜 سجل النشاط</button></div>')
+        : tab === 'stock' ? sec('🏭 المخزون والخلطات', '<div class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button></div>') + siloCards(true)
+        : sec('⚙️ الإدارة', '<button class="btn l" style="width:100%;background:#e3f1e6" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات · الأسمنت</button>') +
+          '<p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
+      if (!cbAt || Date.now() - cbAt > 300000) { cbAt = Date.now(); setTimeout(cbCount, 400); }
+      document.getElementById('app').innerHTML = body + mgrNav();
+      return;
+    }
+    h = sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn);
   } else {
     h = '<div style="padding:10px 10px 0">' + swBtn + '</div>' +
       '<div style="padding:10px" class="g2"><button class="btn g big" onclick="newDispatch()">🚚 خروج عربية جديدة</button><button class="btn big" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div>' +
@@ -1991,8 +2044,17 @@ function renderSup() {
     prnBtn(S.plantUrl && urlFor(S.plantUrl, 'plant', pdD), pdOld ? 'شيت يوم ' + pdD.slice(5) : 'شيت النهارده') + '</div>' +
     '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('plant', pdD, 'Excel شيت المحطة' + (pdOld ? ' ' + pdD.slice(5) : '')) + xlsxBtn('day', pdD, pdOld ? 'كل تقارير يوم ' + pdD.slice(5) : 'كل تقارير النهارده') + '</div>' +
     '<p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
-  document.getElementById('app').innerHTML = h;
+  document.getElementById('app').innerHTML = h + (S.mgr ? mgrNav() : '');
 }
+/** شريط أقسام المدير تحت */
+function mgrNav() {
+  var t = S.mgrTab || 'ops', cb = S.cubeDue || 0;
+  function b(k, ic, lab) { return '<button onclick="mgrGo(\'' + k + '\')" style="flex:1;border:0;background:none;padding:6px 0 4px;font:inherit;font-size:12px;color:' + (t === k ? '#1f4e78;font-weight:bold' : '#7b8794') + ';position:relative"><div style="font-size:21px;line-height:1.2">' + ic + '</div>' + lab +
+    (k === 'rep' && cb ? '<b style="position:absolute;top:2px;right:calc(50% - 22px);background:#c0392b;color:#fff;border-radius:9px;padding:0 6px;font-size:11px">' + cb + '</b>' : '') + (t === k ? '<div style="height:3px;background:#1f4e78;border-radius:2px;margin:3px 22% 0"></div>' : '') + '</button>'; }
+  return '<div style="height:74px"></div><div class="mgrnav" style="position:fixed;bottom:0;left:0;right:0;z-index:6;display:flex;background:#fff;border-top:1px solid #dde3ea;box-shadow:0 -2px 10px #0001;padding-bottom:env(safe-area-inset-bottom)">' +
+    b('ops', '🚚', 'التشغيل') + b('rep', '📊', 'التقارير') + b('stock', '🏭', 'المخزون') + b('admin', '⚙️', 'الإدارة') + '</div>';
+}
+function mgrGo(k) { S.mgrTab = k; save(); view = 'home'; render(); window.scrollTo(0, 0); }
 var archDate = '', archQ = '';
 function showPours(dt, q) {
   if (dt !== undefined) archDate = dt; if (q !== undefined) archQ = q;
@@ -2405,12 +2467,13 @@ function arrangeTop() {
   window.addEventListener('popstate', function () {
     var b = findBack();
     if (b) { b.click(); try { history.pushState({ app: 1 }, ''); } catch (e) {} return; }
+    if (view === 'home' && S.mgr && (S.mgrTab || 'ops') !== 'ops') { mgrGo('ops'); try { history.pushState({ app: 1 }, ''); } catch (e) {} return; }
     if (Date.now() - lastBack < 2500) { history.back(); return; }
     lastBack = Date.now(); toast('دوس رجوع تاني عشان تقفل البرنامج');
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v117', updShown = false;
+var APP_V = 'site-sheet-v118', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
