@@ -1861,15 +1861,27 @@ function setSilos(arr) {
 }
 /* ===== تقرير الدفتري والفعلي ===== */
 var bookData = null;
+var bookType = null;
 function showBook() {
   view = 'book'; render(); window.scrollTo(0, 0);
   if (!navigator.onLine) return;
-  api({ action: 'book', code: S.code }).then(function (r) { if (r && r.ok) { bookData = r.items || []; if (view === 'book') renderBook(); } else toast('⚠️ ' + ((r && r.error) || '')); }).catch(function () { toast('⚠️ مشكلة في النت'); });
+  api({ action: 'book', code: S.code }).then(function (r) { if (r && r.ok) { bookData = r.items || []; bookType = r.byType || null; if (view === 'book') renderBook(); } else toast('⚠️ ' + ((r && r.error) || '')); }).catch(function () { toast('⚠️ مشكلة في النت'); });
 }
 function renderBook() {
   var L = bookData;
   var h = '<div class="card"><h3>📊 الدفتري والفعلي</h3><p class="muted">الدفتري = بداية المدة + التوريد − استهلاك العربيات. الفعلي = الجرد. الفرق = الفعلي − الدفتري.</p>' +
     '<div class="g2"><button class="btn l" onclick="newCount(\'بداية\');view=\'silo\';render()">📌 بداية مدة جديدة</button><button class="btn g" onclick="newCount();view=\'silo\';render()">📋 جرد (فعلي)</button></div></div>';
+  if (bookType && bookType.rows && bookType.rows.length) {
+    var R = bookType.rows, tot = { open: 0, inQ: 0, outQ: 0, adj: 0, now: 0, inToday: 0, outToday: 0 }; R.forEach(function (x) { Object.keys(tot).forEach(function (k) { tot[k] += +x[k] || 0; }); });
+    var f = function (v) { return Math.round((+v || 0) * 10) / 10; }, td = 'style="padding:5px 3px;border-top:1px solid #eee;text-align:center"';
+    var row = function (x, b) { return '<tr' + (b ? ' style="font-weight:bold;background:#f6f8fa"' : '') + '><td ' + td + '><b>' + esc(x.type) + '</b></td><td ' + td + '>' + f(x.open) + '</td><td ' + td + ' style="color:#1e7d32">+' + f(x.inQ) + '</td><td ' + td + ' style="color:#c0392b">−' + f(x.outQ) + '</td><td ' + td + '>' + (f(x.adj) ? (x.adj > 0 ? '+' : '') + f(x.adj) : '—') + '</td><td ' + td + '><b>' + f(x.now) + '</b></td></tr>'; };
+    h += '<div class="card"><h3 style="margin-top:0">🧱 الأسمنت حسب النوع (طن)</h3><p class="muted" style="margin:0 0 6px">من بداية المدة (' + esc(bookType.from || '—') + ') لحد دلوقتي — كل السايلوهات</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted" style="font-size:12px"><td ' + td + '>النوع</td><td ' + td + '>بداية</td><td ' + td + '>توريد</td><td ' + td + '>استهلاك</td><td ' + td + '>تسوية جرد</td><td ' + td + '>الرصيد</td></tr>' +
+      R.map(function (x) { return row(x); }).join('') + (R.length > 1 ? row(Object.assign({ type: 'الإجمالي' }, tot), true) : '') + '</table>' +
+      '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">' + R.map(function (x) { return '<div style="flex:1;min-width:120px;background:#f6f8fa;border-radius:8px;padding:6px;text-align:center"><b>' + esc(x.type) + ' النهارده</b><br><span style="color:#1e7d32">توريد ' + f(x.inToday) + '</span> · <span style="color:#c0392b">استهلاك ' + f(x.outToday) + '</span></div>'; }).join('') + '</div>' +
+      (bookType.short ? '<p style="color:#c0392b;margin:6px 0 0">⚠️ ' + f(bookType.short) + ' طن اتصرفوا من سايلو مكانش فيه رصيد (نوعهم «؟»)</p>' : '') +
+      '<p class="muted" style="font-size:12px;margin:6px 0 0">تسوية الجرد = فرق الجرد المعتمد (سالب = عجز، موجب = زيادة).</p></div>';
+  }
   if (!L) h += '<p class="center muted">⏳ بيحسب…</p>';
   else if (!L.length) h += '<p class="center muted">مفيش بيانات — ابدأ بـ «بداية مدة»</p>';
   else L.forEach(function (x) {
@@ -2625,7 +2637,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v125', updShown = false;
+var APP_V = 'site-sheet-v126', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
