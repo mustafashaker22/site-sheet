@@ -331,6 +331,7 @@ function render() {
     if (view === 'rep') return renderReport(); if (view === 'head') return renderHeader();
     if (view === 'left' && leftForm) return renderLeft(); if (view === 'move' && moveForm) return renderMove(); if (view === 'pump' && pumpForm) return renderPump();
   }
+  try { if (S.preview) { previewBar(); document.body.style.paddingTop = '36px'; } else { var pb = document.getElementById('pvbar'); if (pb) pb.remove(); document.body.style.paddingTop = ''; } } catch (e) {}
   if (S.role === 'view') return renderView();
   if ((S.role === 'store' || S.role === 'maint' || S.role === 'stmgr') || view === 'wh') return renderWh();
   if (S.mgr && view === 'act') return renderAct();
@@ -454,7 +455,21 @@ function delReport(id) {
   if (r.sid && navigator.onLine) api({ action: 'discard', code: S.code, repId: id }).catch(function () {});
   delete S.reports[id]; S.order = S.order.filter(function (x) { return x !== id; }); save(); render();
 }
-function logout() { if (confirm('خروج؟ الصبات اللي متبعتتش هتفضل محفوظة.')) { delete S.code; save(); render(); } }
+/** معاينة البرنامج بدور تاني (للمدير): بيغيّر الشاشات بس — الكود والصلاحيات على السيرفر بتوعك */
+function previewAs(r) {
+  if (!S.mgr && !S.realRole) return;
+  if (!S.realRole) { S.realRole = S.role; S.realMgr = S.mgr; }
+  S.role = r; S.mgr = false; S.preview = r; whD = null; vw.d = null; view = 'home'; save(); render(); window.scrollTo(0, 0);
+}
+function previewEnd() { if (!S.realRole) return; S.role = S.realRole; S.mgr = S.realMgr; delete S.realRole; delete S.realMgr; delete S.preview; whD = null; view = 'home'; S.mgrTab = 'admin'; save(); render(); }
+function previewBar() {
+  if (!S.preview) return;
+  var n = { tech: 'فني', sup: 'مشرف', store: 'أمين مخزن', maint: 'مدير صيانة', stmgr: 'مدير محطة', view: 'الإدارة (عرض)' }[S.preview] || S.preview;
+  var b = document.getElementById('pvbar');
+  if (!b) { b = document.createElement('div'); b.id = 'pvbar'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:50;background:#8e44ad;color:#fff;padding:6px 10px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;font-size:14px'; document.body.appendChild(b); }
+  b.innerHTML = '<span>👁 معاينة كـ ' + n + '</span><button onclick="previewEnd()" style="background:#fff;color:#8e44ad;border:0;border-radius:6px;padding:4px 10px;font-weight:bold">رجوع لحسابي</button>';
+}
+function logout() { if (S.realRole) return previewEnd(); if (confirm('خروج؟ الصبات اللي متبعتتش هتفضل محفوظة.')) { delete S.code; save(); render(); } }
 /** صبة خلصت واتبعتت، أو اتسلمت لفني تاني ومفيش حاجة عليها مستنية = تتشال من الموبايل (فاضلة على السيرفر وفي «الصبات في المواقع») */
 function doneRep(r) { return r && !r.mgrSid && (r.closedSynced || (r.handedTo && (r.lostSent || r.updatedAt <= (r.syncedAt || 0)))); }
 function autoClean(hrs) {
@@ -1637,11 +1652,12 @@ function whCall(b, msg) {
 function whNum(v) { return Math.round((+v || 0) * 10) / 10; }
 function renderWh() {
   var d = whD, isWhRole = S.role === 'store' || S.role === 'maint' || S.role === 'stmgr';
+  if (d && S.preview && S.preview !== 'stmgr') d = Object.assign({}, d, { boss: false });   // المعاينة بصلاحيات الدور ده
   if (!d && !whBusy) { setTimeout(whLoad, 30); }
   var h = '';
   if (!isWhRole) h += '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=\'home\';whF=null;render()">◀ رجوع</button></div>';
   if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted" style="padding:30px">⏳ بيحمّل المخزن…</p>'; return; }
-  var tabs = []; if (d.canRaw) tabs.push(['raw', '🏗 الخامات']); if (d.canParts) tabs.push(['parts', '🔧 قطع الغيار']);
+  var tabs = []; if (d.canRaw && S.role !== 'maint') tabs.push(['raw', '🏗 الخامات']); if (d.canParts) tabs.push(['parts', '🔧 قطع الغيار']);
   if (!whTab || !tabs.some(function (t) { return t[0] === whTab; })) whTab = tabs[0] ? tabs[0][0] : '';
   if (tabs.length > 1) h += '<div class="g2" style="padding:8px 10px 0">' + tabs.map(function (t) { return '<button class="btn ' + (whTab === t[0] ? 'g' : 'l') + '" onclick="whTab=\'' + t[0] + '\';whF=null;renderWh()">' + t[1] + '</button>'; }).join('') + '</div>';
   if (whF) h += whForm();
@@ -1658,19 +1674,25 @@ function whRawHtml(d) {
       '<div style="font-size:13px">النهارده: <span style="color:#1e7d32">توريد ' + whNum(x.inToday) + '</span> · <span style="color:#c0392b">استهلاك ' + whNum(x.outToday) + '</span>' + (x.auto ? '' : ' <span class="muted">(الاستهلاك مش بيتحسب لوحده)</span>') + '</div>' +
       (x.lastCount ? '<div class="muted" style="font-size:12px">آخر جرد ' + esc(x.lastCount.date) + ': فعلي ' + x.lastCount.act + ' / دفتري ' + x.lastCount.book + '</div>' : '') + '</div>';
   }).join('') + '<p class="muted" style="font-size:12px;margin:4px 0 0">الاستهلاك = الإنتاج × كمية الخامة في خلطة QC-F-25.</p></div>';
-  h += '<div class="g2" style="padding:0 10px"><button class="btn g" onclick="whNew(\'raw\',\'توريد\')">🚛 توريد خامات</button>' + (d.boss ? '<button class="btn l" onclick="whNew(\'raw\',\'جرد\')">📏 جرد</button>' : '<span></span>') + '</div>';
+  if ((d.silos || []).length || (d.admix || []).length) h += '<div class="card"><h3 style="margin-top:0">🏭 الأسمنت والإضافات</h3>' +
+    (d.silos || []).map(function (x) { var l = x.layers[0]; return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eee"><span><b>سايلو ' + esc(x.silo) + '</b> <span class="muted" style="font-size:13px">' + (l ? esc((l.source || '') + ' ' + (l.type || '')) : 'فاضي') + (x.layers[1] ? ' + ' + esc(x.layers[1].type || '') : '') + '</span></span><b>' + whNum(x.total) + ' طن</b></div>'; }).join('') +
+    (d.admix || []).filter(function (a) { return a.kg; }).map(function (a) { return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eee"><span><b>🧴 ' + esc(a.type) + '</b></span><b>' + whNum(a.kg) + ' كجم <span class="muted" style="font-weight:normal;font-size:12px">≈ ' + whNum(a.l) + ' لتر</span></b></div>'; }).join('') + '</div>';
+  h += '<div class="g2" style="padding:0 10px"><button class="btn g" onclick="whNew(\'raw\',\'توريد\')">🚛 توريد (خامات / أسمنت / إضافات)</button>' + (d.boss ? '<button class="btn l" onclick="whNew(\'raw\',\'جرد\')">📏 جرد</button>' : '<span></span>') + '</div>';
   if (d.boss) h += '<div class="g2" style="padding:6px 10px 0"><button class="btn l" onclick="whNew(\'raw\',\'بداية\')">📌 بداية مدة</button><button class="btn l" onclick="whMatAdd()">➕ خامة جديدة</button></div>';
   // المستخلص
-  var st = whSt || {}, sups = []; Object.keys(d.sups || {}).forEach(function (m) { (d.sups[m] || []).forEach(function (n) { if (sups.indexOf(n) < 0) sups.push(n); }); });
+  var st = whSt || {}, sups = (d.stSups || []).slice(); Object.keys(d.sups || {}).forEach(function (m) { (d.sups[m] || []).forEach(function (n) { if (sups.indexOf(n) < 0) sups.push(n); }); });
   var ym = today().slice(0, 8) + '01';
-  h += '<div class="card"><h3 style="margin-top:0">🧾 المستخلص (كميات)</h3><div class="g2"><div><label>من</label><input type="date" id="ws_f" value="' + esc(st.from || ym) + '"></div><div><label>لـ</label><input type="date" id="ws_t" value="' + esc(st.to || today()) + '"></div></div>' +
+  h += '<div class="card"><h3 style="margin-top:0">🧾 المستخلص (كميات) — خامات وأسمنت وإضافات</h3><div class="g2"><div><label>من</label><input type="date" id="ws_f" value="' + esc(st.from || ym) + '"></div><div><label>لـ</label><input type="date" id="ws_t" value="' + esc(st.to || today()) + '"></div></div>' +
     '<div class="g2" style="margin-top:6px"><div><label>المورد</label><select id="ws_s"><option value="">كل الموردين</option>' + sups.map(function (n) { return '<option' + (st.sup === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>' +
-    '<div><label>الخامة</label><select id="ws_m"><option value="">كل الخامات</option>' + (d.mats || []).map(function (n) { return '<option' + (st.mat === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div></div>' +
+    '<div><label>الخامة</label><select id="ws_m"><option value="">كل الخامات</option>' + (d.mats || []).concat(['أسمنت', 'إضافات']).map(function (n) { return '<option' + (st.mat === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div></div>' +
     '<div class="g2 it" style="margin-top:8px"><button class="btn" onclick="whStmt()">📋 عرض</button><button class="btn l" onclick="whStmtX()">📥 Excel للطباعة</button></div>';
-  if (st.rows) h += (st.totals.length ? st.totals.map(function (t) { return '<div style="margin-top:8px;padding:6px 8px;background:#eef4fb;border-radius:8px"><b>' + esc(t.sup) + ' — ' + esc(t.mat) + ':</b> ' + t.n + ' نقلة · <b>' + t.tons + ' طن</b></div>'; }).join('') : '<p class="muted">مفيش توريدات في الفترة دي</p>') +
-    '<div style="max-height:300px;overflow:auto;margin-top:6px;font-size:13px">' + st.rows.map(function (m) { return '<div style="padding:4px 0;border-bottom:1px solid #eee">' + esc(m.date) + ' ' + esc(m.time) + ' · ' + esc(m.mat) + ' · ' + esc(m.sup) + (m.ticket ? ' · كارتة ' + esc(m.ticket) : '') + (m.truck ? ' · ' + esc(m.truck) : '') + ' · <b>' + m.tons + '</b></div>'; }).join('') + '</div>';
+  if (st.rows) h += (st.totals.length ? st.totals.map(function (t) { return '<div style="margin-top:8px;padding:6px 8px;background:#eef4fb;border-radius:8px"><b>' + esc(t.sup) + ' — ' + esc(t.mat) + ':</b> ' + t.n + ' نقلة · <b>' + t.tons + ' ' + esc(t.unit || 'طن') + '</b></div>'; }).join('') : '<p class="muted">مفيش توريدات في الفترة دي</p>') +
+    '<div style="max-height:300px;overflow:auto;margin-top:6px;font-size:13px">' + st.rows.map(function (m) { return '<div style="padding:4px 0;border-bottom:1px solid #eee">' + esc(m.date) + ' ' + esc(m.time) + ' · ' + esc(m.mat) + ' · ' + esc(m.sup) + (m.ticket ? ' · كارتة ' + esc(m.ticket) : '') + (m.truck ? ' · ' + esc(m.truck) : '') + (m.pol ? ' · بوليصة ' + esc(m.pol) : '') + ' · <b>' + m.tons + ' ' + esc(m.unit || 'طن') + '</b></div>'; }).join('') + '</div>';
   h += '</div>';
-  h += whMovesHtml((d.rawMoves || []).map(function (m) { return { id: m.id, t: (m.kind === 'توريد' ? '🚛 ' : m.kind === 'جرد' ? '📏 ' : '📌 ') + m.kind + ' ' + m.mat + ' — ' + m.tons + ' طن' + (m.sup ? ' · ' + m.sup : '') + (m.ticket ? ' · كارتة ' + m.ticket : ''), sub: m.date + ' ' + m.time + ' · ' + m.by, c: m.cancelled, by: m.by, date: m.date, op: 'rawcancel' }; }));
+  h += whMovesHtml((d.rawMoves || []).map(function (m) { return { id: m.id, t: (m.kind === 'توريد' ? '🚛 ' : m.kind === 'جرد' ? '📏 ' : '📌 ') + m.kind + ' ' + m.mat + ' — ' + m.tons + ' طن' + (m.sup ? ' · ' + m.sup : '') + (m.ticket ? ' · كارتة ' + m.ticket : '') + (m.pol ? ' · بوليصة ' + m.pol : ''), sub: m.date + ' ' + m.time + ' · ' + m.by, c: m.cancelled, by: m.by, date: m.date, op: 'rawcancel' }; }));
+  var cm = (d.cemMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">🏭 أسمنت سايلو ' + esc(m.silo) + ' — ' + m.tons + ' طن ' + esc((m.source || '') + ' ' + (m.type || '')) + (m.bill ? ' · ' + esc(m.bill) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · ' + m.by) + '</span></div>'; })
+    .concat((d.admMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">🧴 إضافات ' + esc(m.type) + ' — ' + m.qty + ' ' + esc(m.unit) + (m.note ? ' · ' + esc(m.note) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · ' + m.by) + '</span></div>'; }));
+  if (cm.length) h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold">🕘 آخر توريدات الأسمنت والإضافات</div>' + cm.join('') + '<div class="muted" style="padding:6px 12px;font-size:12px">الإلغاء والتصحيح بتوعهم من شاشة المخزون والجرد (المشرف/المدير).</div></div>';
   return h;
 }
 function whPartsHtml(d) {
@@ -1691,7 +1713,7 @@ function whPartsHtml(d) {
 function whMovesHtml(L) {
   if (!L.length) return '';
   return '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold">🕘 آخر الحركات</div>' + L.slice(0, 40).map(function (m) {
-    var can = !m.c && (whD.boss || (m.by === S.name && m.date === today()));
+    var can = !m.c && ((whD.boss && (!S.preview || S.preview === 'stmgr')) || (m.by === S.name && m.date === today()));
     return '<div style="padding:6px 12px;border-top:1px solid #eee;font-size:14px' + (m.c ? ';opacity:.5;text-decoration:line-through' : '') + '">' + esc(m.t) + '<div class="row" style="justify-content:space-between"><span class="muted" style="font-size:12px">' + esc(m.sub) + '</span>' +
       (can ? '<button class="btn l mini" onclick="whCancel(\'' + m.op + '\',\'' + esc(m.id) + '\')">✕ إلغاء</button>' : '') + '</div></div>';
   }).join('') + '</div>';
@@ -1704,13 +1726,29 @@ function whForm() {
   var f = whF, d = whD, inp = function (k, lab, a) { return '<div><label>' + lab + '</label><input value="' + esc(f[k] || '') + '" oninput="whF[\'' + k + '\']=this.value" ' + (a || '') + '></div>'; };
   var sel = function (k, lab, opts, onch) { return '<div><label>' + lab + '</label><select onchange="whF[\'' + k + '\']=this.value;' + (onch || '') + '"><option value="">— اختار —</option>' + opts.map(function (o) { return '<option' + (String(f[k] || '') === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></div>'; };
   var h = '<div class="card">';
-  if (f.type === 'raw') {
+  if (f.type === 'raw' && f.kind === 'توريد') {
+    var cats = [['mat', '🏗 رمل / سن'], ['cem', '🏭 أسمنت'], ['adm', '🧴 إضافات']];
+    h += '<div class="g3" style="margin-bottom:8px">' + cats.map(function (c) { return '<button class="btn ' + ((f.cat || 'mat') === c[0] ? 'g' : 'l') + ' mini" onclick="whF.cat=\'' + c[0] + '\';renderWh()">' + c[1] + '</button>'; }).join('') + '</div>';
+  }
+  if (f.type === 'raw' && f.kind === 'توريد' && f.cat === 'cem') {
+    h += '<h3 style="margin-top:0">🏭 توريد أسمنت</h3><div class="g2">' + sel('silo', 'السايلو', (d.silos || []).map(function (x) { return String(x.silo); })) + inp('tons', 'الوزن من الكارتة (طن)', 'type="number" inputmode="decimal" step="0.01"') + '</div>' +
+      '<div class="g2" style="margin-top:6px">' + sel('ctype', 'نوع الأسمنت', d.ctypes || []) + sel('csrc', 'المصنع', d.csrcs || []) + '</div>' +
+      '<div class="g2" style="margin-top:6px">' + inp('ticket', 'رقم الكارتة') + inp('truck', 'العربية (النمرة)') + '</div>' +
+      '<div class="g2" style="margin-top:6px">' + inp('pol', 'رقم البوليصة') + '<div></div></div>' +
+      '<div class="g2" style="margin-top:6px">' + inp('date', 'التاريخ', 'type="date"') + inp('time', 'الساعة', 'type="time"') + '</div><div style="margin-top:6px">' + inp('note', 'ملاحظات') + '</div>';
+  } else if (f.type === 'raw' && f.kind === 'توريد' && f.cat === 'adm') {
+    h += '<h3 style="margin-top:0">🧴 توريد إضافات</h3><div class="g2">' + sel('atype', 'نوع الإضافة', d.admTypes || []) + inp('qty', 'الكمية', 'type="number" inputmode="decimal"') + '</div>' +
+      '<div class="g2" style="margin-top:6px">' + sel('unit', 'الوحدة', ['كجم', 'لتر']) + inp('sup', 'المورد') + '</div>' +
+      '<div class="g2" style="margin-top:6px">' + inp('ticket', 'رقم الفاتورة / الإذن') + inp('pol', 'رقم البوليصة') + '</div>' +
+      '<div class="g2" style="margin-top:6px">' + inp('date', 'التاريخ', 'type="date"') + inp('time', 'الساعة', 'type="time"') + '</div><div style="margin-top:6px">' + inp('note', 'ملاحظات') + '</div>';
+  } else if (f.type === 'raw') {
     h += '<h3 style="margin-top:0">' + (f.kind === 'توريد' ? '🚛 توريد خامات' : f.kind === 'جرد' ? '📏 جرد خامات (الكمية الفعلية)' : '📌 بداية مدة') + '</h3>' +
       '<div class="g2">' + sel('mat', 'الخامة', d.mats || [], 'whF.sup=\'\';renderWh()') + inp('tons', f.kind === 'توريد' ? 'الوزن من الكارتة (طن)' : 'الكمية (طن)', 'type="number" inputmode="decimal" step="0.01"') + '</div>';
     if (f.kind === 'توريد') {
       var sp = (d.sups || {})[f.mat] || [];
       h += '<div class="g2" style="margin-top:6px">' + sel('sup', 'المورد', sp) + '<div><label>&nbsp;</label><button class="btn l" onclick="whSupAdd()">➕ مورد جديد' + (f.mat ? ' لـ' + esc(f.mat) : '') + '</button></div></div>' +
-        '<div class="g2" style="margin-top:6px">' + inp('ticket', 'رقم الكارتة') + inp('truck', 'العربية (النمرة)') + '</div>';
+        '<div class="g2" style="margin-top:6px">' + inp('ticket', 'رقم الكارتة') + inp('truck', 'العربية (النمرة)') + '</div>' +
+        '<div class="g2" style="margin-top:6px">' + inp('pol', 'رقم البوليصة') + '<div></div></div>';
     }
     h += '<div class="g2" style="margin-top:6px">' + inp('date', 'التاريخ', 'type="date"') + inp('time', 'الساعة', 'type="time"') + '</div><div style="margin-top:6px">' + inp('note', 'ملاحظات') + '</div>';
   } else if (f.type === 'part') {
@@ -1729,8 +1767,12 @@ function whForm() {
 function whSupAdd() { if (!whF.mat) return toast('اختار الخامة الأول'); var n = prompt('اسم المورد لـ ' + whF.mat + ':'); if (!n || !n.trim()) return; whCall({ op: 'supadd', mat: whF.mat, name: n.trim() }, '✅ اتضاف المورد').then(function () { if (whF) { whF.sup = n.trim().replace(/\s+/g, ' '); renderWh(); } }); }
 function whSave() {
   var f = whF; if (!navigator.onLine) return toast('محتاج نت');
+  if (f.type === 'raw' && f.kind === 'توريد' && f.cat === 'cem') { if (!f.silo || !f.ctype || !f.csrc || !(+f.tons > 0)) return toast('اختار السايلو والنوع والمصنع واكتب الوزن');
+    return whCall({ op: 'cemsave', item: { silo: f.silo, tons: f.tons, type: f.ctype, source: f.csrc, ticket: f.ticket, truck: f.truck, pol: f.pol, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل توريد الأسمنت').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
+  if (f.type === 'raw' && f.kind === 'توريد' && f.cat === 'adm') { if (!f.atype || !(+f.qty > 0)) return toast('اختار النوع واكتب الكمية');
+    return whCall({ op: 'admsave', item: { type: f.atype, qty: f.qty, unit: f.unit || 'كجم', sup: f.sup, ticket: f.ticket, pol: f.pol, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل توريد الإضافات').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'raw') { if (!f.mat) return toast('اختار الخامة'); if (f.kind === 'توريد' && !f.sup) return toast('اختار المورد'); if (!(+f.tons >= 0) || f.tons === '' || f.tons == null) return toast('اكتب الكمية');
-    return whCall({ op: 'rawsave', item: { kind: f.kind, mat: f.mat, tons: f.tons, sup: f.sup, ticket: f.ticket, truck: f.truck, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
+    return whCall({ op: 'rawsave', item: { kind: f.kind, mat: f.mat, tons: f.tons, sup: f.sup, ticket: f.ticket, truck: f.truck, pol: f.pol, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'part') { var code = String(f.item || '').split(' — ')[0]; if (!code) return toast('اختار الصنف');
     return whCall({ op: 'partsave', item: { kind: f.kind, code: code, qty: f.qty, eq: f.eq, recv: f.recv, sup: f.sup, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'item') return whCall({ op: 'itemsave', item: { code: f.code, name: f.name, unit: f.unit, min: f.min } }, '✅ اتضاف الصنف').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } });
@@ -2204,8 +2246,10 @@ function renderSup() {
     var tab = S.mgrTab || 'ops';
     if (tab !== 'ops') {
       var body = tab === 'rep' ? sec('📊 التقارير والجودة', '<div class="g2"><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '<button class="btn l" onclick="openMDisp()">🚚 كل خروج اليوم</button><button class="btn l" onclick="openAct()">📜 سجل النشاط</button></div>')
-        : tab === 'stock' ? sec('🏭 المخزون والخلطات', '<div class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openWh()">🏗 مخزن الخامات (رمل/سن) والمستخلص</button></div>') + siloCards(true)
-        : sec('⚙️ الإدارة', '<button class="btn l" style="width:100%;background:#e3f1e6" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات · الأسمنت</button>') +
+        : tab === 'stock' ? sec('🏭 المخزون والخلطات', '<div class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openWh()">🏗 المخزن: الخامات وقطع الغيار والمستخلص</button></div>') + siloCards(true)
+        : sec('👁 شوف البرنامج كأنك…', '<p class="muted" style="margin:0 0 6px;font-size:13px">عشان تشوف كل شاشة زي ما صاحبها شايفها. أي حاجة تسجّلها في المعاينة بتتسجل باسمك.</p><div class="g3">' +
+            [['tech', '👷 فني'], ['sup', '🧑‍💼 مشرف'], ['store', '📦 أمين مخزن'], ['maint', '🔧 مدير صيانة'], ['stmgr', '🏭 مدير محطة'], ['view', '🏢 الإدارة (عرض)']].map(function (r) { return '<button class="btn l mini" onclick="previewAs(\'' + r[0] + '\')">' + r[1] + '</button>'; }).join('') + '</div>') +
+          sec('⚙️ الإدارة', '<button class="btn l" style="width:100%;background:#e3f1e6" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات · الأسمنت</button>') +
           '<p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
       if (!cbAt || Date.now() - cbAt > 300000) { cbAt = Date.now(); setTimeout(cbCount, 400); }
       document.getElementById('app').innerHTML = body + mgrNav();
@@ -2865,7 +2909,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v136', updShown = false;
+var APP_V = 'site-sheet-v140', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
