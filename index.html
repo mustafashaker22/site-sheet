@@ -1059,7 +1059,10 @@ var pumpForm = null;
 function newPump() {
   if (isOldDay(cur)) return askRoll();
   var g = gradeAt(Math.max(0, cur.data.rows.length - 1)), h = cur.data.header;
-  pumpForm = { kind: 'same', cause: '', element: '', gs: g.gs, cc: g.cc, old: g, client: '', site: '', cElement: '', cgs: h.grade_strength || '', ccc: h.cement_content || '', pump: curPump(cur.data), oldPump: curPump(cur.data) };
+  var rws = cur.data.rows || [], at = -1;   // العربية اللي كانت بتصب وقت النقل: آخر واحدة بدأت ولسه مخلصتش، وإلا آخر واحدة صبت
+  for (var i = rws.length - 1; i >= 0; i--) if (rws[i].start && !rws[i].end && !rws[i].diverted) { at = i; break; }
+  if (at < 0) for (var j = rws.length - 1; j >= 0; j--) if ((rws[j].start || rws[j].end) && !rws[j].diverted) { at = j; break; }
+  pumpForm = { at: at, split: at >= 0 && !!rws[at].start && !rws[at].end, q1: '', kind: 'same', cause: '', element: '', gs: g.gs, cc: g.cc, old: g, client: '', site: '', cElement: '', cgs: h.grade_strength || '', ccc: h.cement_content || '', pump: curPump(cur.data), oldPump: curPump(cur.data) };
   view = 'pump'; render(); window.scrollTo(0, 0);
 }
 function pumpSel(k, lab, v, opts) {
@@ -1077,6 +1080,17 @@ function renderPump() {
   var tab = function (k, t) { return '<button class="btn ' + (f.kind === k ? 'g' : 'l') + '" onclick="pumpForm.kind=\'' + k + '\';renderPump()">' + t + '</button>'; };
   var html = '<div class="card"><h3>🔧 نقل المضخة</h3><p class="muted">المضخة اتنقلت فين؟</p><div class="g2">' + tab('same', 'نفس العميل') + tab('client', 'عميل تاني') + '</div>' +
     '<div style="margin-top:8px">' + inp('cause', 'السبب / التفاصيل (اختياري)') + '</div>';
+  var rws = cur.data.rows || [];
+  if (rws.length) {
+    html += '<div style="margin-top:10px;padding:8px;border-radius:8px;background:#f6f8fa"><label>🚚 المضخة اتنقلت وهي بتصب أنهي عربية؟</label><select onchange="pumpForm.at=+this.value;var r=cur.data.rows[pumpForm.at]||{};pumpForm.split=!!r.start&&!r.end;renderPump()">' +
+      '<option value="-1"' + (f.at < 0 ? ' selected' : '') + '>قبل أول عربية</option>' +
+      rws.map(function (r, i) { return r.diverted ? '' : '<option value="' + i + '"' + (i === f.at ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(r.truck || '؟') + (r.arrival ? ' · وصول ' + esc(r.arrival) : '') + (r.start ? ' · بدأ ' + esc(r.start) : ' · لسه مبدأتش') + (r.end ? ' · خلص ' + esc(r.end) : '') + ' · ' + (r.qty_m3 || '؟') + ' م³</option>'; }).join('') + '</select>' +
+      '<p class="muted" style="margin:4px 0 0;font-size:13px">النقل هيتكتب بعد العربية دي — والعربيات اللي بعدها (حتى لو وصلت) هتتحسب على العنصر الجديد.</p>';
+    var ra = rws[f.at];
+    if (ra && f.kind === 'same') html += '<label class="chk" style="margin-top:8px"><input type="checkbox" ' + (f.split ? 'checked' : '') + ' onchange="pumpForm.split=this.checked;renderPump()"> ✂️ ' + esc(ra.truck || 'العربية') + ' اتقسمت: جزء اتصب قبل النقل والباقي هيتصب في العنصر الجديد</label>' +
+      (f.split ? '<div class="g2" style="margin-top:6px"><div><label>اتصب قبل النقل (م³)</label><input type="number" inputmode="decimal" step="0.5" value="' + esc(f.q1) + '" oninput="pumpForm.q1=this.value;renderPumpQ()"></div><div><label>الباقي للعنصر الجديد</label><div id="pq2" style="padding:10px 4px;font-weight:bold">' + pumpQ2() + '</div></div></div>' : '');
+    html += '</div>';
+  }
   if (f.kind === 'same') {
     var changed = String(f.gs || '') !== String(f.old.gs || '') || String(f.cc || '') !== String(f.old.cc || '');
     html += '<datalist id="els">' + elementsUsed().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
@@ -1092,13 +1106,30 @@ function renderPump() {
   html += '</div><div class="bar"><button class="btn l" style="width:32%" onclick="pumpForm=null;view=\'rep\';render()">رجوع</button><button class="btn g" onclick="savePump()">✅ سجّل النقل</button></div>';
   document.getElementById('app').innerHTML = html;
 }
+function pumpQ2() { var f = pumpForm, r = (cur.data.rows || [])[f.at] || {}, q = +r.qty_m3 || 0, a = +String(f.q1 || '').replace(',', '.'); return a > 0 && a < q ? (Math.round((q - a) * 10) / 10) + ' م³' : (q ? 'من ' + q + ' م³' : '؟'); }
+function renderPumpQ() { var e = document.getElementById('pq2'); if (e) e.textContent = pumpQ2(); }
+/** مكان النقل: بعد العربية اللي كانت بتصب، ولو اتقسمت: جزئها الأول قبل النقل والباقي سطر جديد بعده */
+function pumpPlace(d, f, t) {
+  var at = +f.at; if (!(at >= 0) || at >= d.rows.length) return d.rows.length ? (f.at === -1 ? null : d.rows.length) : null;
+  if (f.kind === 'same' && f.split) {
+    var r = d.rows[at], q = +r.qty_m3 || 0, a = +String(f.q1 || '').replace(',', '.');
+    if (!(a > 0 && a < q)) { toast('اكتب الكمية اللي اتصبت قبل النقل (أقل من ' + (q || '؟') + ' م³)'); return false; }
+    var r2 = JSON.parse(JSON.stringify(r));
+    r.qty_m3 = a; if (!r.end) r.end = t; r.split = 1;
+    r2.qty_m3 = Math.round((q - a) * 10) / 10; r2.start = null; r2.end = null; r2.split = 2; r2.note = 'باقي العربية بعد نقل المضخة' + (r2.note ? ' — ' + r2.note : '');
+    d.rows.splice(at + 1, 0, r2);
+    d.events.forEach(function (e) { if ((+e.after_row || 0) > at + 1) e.after_row = (+e.after_row) + 1; });
+  }
+  return at + 1;
+}
 function savePump() {
   var f = pumpForm, d = cur.data, h = d.header, t = nowHM(), num = function (v) { return Number(v) || v || null; };
+  var aft = pumpPlace(d, f, t); if (aft === false) return;
   if (f.kind === 'same') {
     var el = String(f.element || '').trim(), changed = String(f.gs || '') !== String(f.old.gs || '') || String(f.cc || '') !== String(f.old.cc || '');
     var pch = String(f.pump || '') !== String(f.oldPump || '') && f.pump;
     var txt = [f.cause, el ? 'النقل لـ ' + el : '', changed ? 'تم تغيير الجهد من ' + (f.old.gs || '؟') + '/' + (f.old.cc || '؟') + ' لـ ' + (f.gs || '؟') + '/' + (f.cc || '؟') : '', pch ? 'تغيير المضخة من ' + (f.oldPump || '؟') + ' لـ ' + f.pump : ''].filter(Boolean).join(' — ');
-    var ev = { type: 'pump_move', type_ar: pch && !el && !changed ? 'تغيير المضخة' : 'نقل المضخة', from: t, to: null, after_row: d.rows.length || null, text: txt, cause: f.cause || '', _askEl: 1 };
+    var ev = { type: 'pump_move', type_ar: pch && !el && !changed ? 'تغيير المضخة' : 'نقل المضخة', from: t, to: null, after_row: aft, text: txt, cause: f.cause || '', _askEl: 1 };
     ev.element = el || null; if (pch) ev.pump_id = f.pump;
     ev.grade_strength = num(f.gs); ev.cement_content = num(f.cc);
     d.events.push(ev);
@@ -1112,7 +1143,7 @@ function savePump() {
     return renderPump();
   }
   var who = f.client + (f.site ? ' — ' + f.site : '');
-  d.events.push({ type: 'pump_move', type_ar: 'نقل المضخة لعميل تاني', from: t, to: null, after_row: d.rows.length || null, client: f.client,
+  d.events.push({ type: 'pump_move', type_ar: 'نقل المضخة لعميل تاني', from: t, to: null, after_row: aft, client: f.client,
     text: (f.cause ? f.cause + ' — ' : '') + 'المضخة اتنقلت لـ ' + who + (f.cElement ? ' (' + f.cElement + ')' : '') + ' — الصبة دي خلصت هنا', cause: f.cause || '' });
   touch();
   var id = uid(), now = Date.now();
@@ -2719,7 +2750,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v134', updShown = false;
+var APP_V = 'site-sheet-v135', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
