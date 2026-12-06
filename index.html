@@ -1015,14 +1015,32 @@ function endEvent(j) {
   if (e.type === 'pump_move' && nx && nx.start && hm2m(nx.start) !== null && (hm2m(t) - hm2m(nx.start) + 1440) % 1440 < 720 && hm2m(t) !== hm2m(nx.start)) {
     t = nx.start; toast('⏱ اتكتب انتهاء النقل ' + t + ' = بداية صب عربية ' + (nx.truck || '') + '. عدّله لو خلص قبل كده.');
   }
-  e.to = t; touch(); renderReport();
+  e.to = t; touch(); renderReport(); if (e.type === 'pump_move') setTimeout(function () { pmCheck(j); }, 50);
 }
 /** وقت نقل المضخة اتكتب بعد بداية صب العربية اللي بعده؟ */
+var PM_MIN = 15, PM_MAX = 45, PM_EXT = ['الموقع غرز / الأرض مش ممهدة', 'الموقع مش جاهز / مستني العميل', 'الطريق مقفول / زحمة / تصريح', 'عطل في المضخة'];
+/** النقل طوّل: السبب من المشغل ولا من حاجة تانية؟ لو برّه إيده → مش بيتحسب في تقييمه وبيتكتب ملحوظة */
+function pmWhy(j) {
+  var e = cur.data.events[j]; if (!e) return;
+  var a = prompt('النقل طوّل ليه؟ اكتب الرقم:\n0) من المشغل نفسه\n' + PM_EXT.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n') + '\n' + (PM_EXT.length + 1) + ') سبب تاني (اكتبه بعدها)', e.extCause ? '' : '0');
+  if (a === null) return; a = String(a).trim();
+  if (a === '0' || a === '') { delete e.extCause; touch(); renderReport(); return; }
+  var w = /^\d+$/.test(a) && PM_EXT[+a - 1] ? PM_EXT[+a - 1] : (+a === PM_EXT.length + 1 ? prompt('اكتب السبب:') : a);
+  w = String(w || '').trim(); if (!w) return;
+  e.extCause = w; touch(); renderReport(); toast('📝 اتسجل: ' + w + ' — مش هيتحسب على المشغل');
+}
 function pmCheck(j) {
   var e = cur.data.events[j]; if (!e || e.type !== 'pump_move') return;
   var nx = cur.data.rows[+e.after_row || 0], pv = cur.data.rows[(+e.after_row || 0) - 1], d = function (a, b) { var x = hm2m(a) - hm2m(b); if (x < -720) x += 1440; if (x > 720) x -= 1440; return x; };
-  if (e.to && nx && nx.start && hm2m(e.to) !== null && hm2m(nx.start) !== null && d(e.to, nx.start) > 0) alert('⚠️ اتأكد من الوقت!\n\nنقل المضخة مكتوب لحد ' + e.to + '، وعربية ' + (nx.truck || '') + (+nx.split === 2 ? ' (باقي العربية اللي اتنقلت)' : '') + ' بدأت صب ' + nx.start + '.\nالنقل لازم يخلص قبل ما الصب يبدأ.');
-  else if (e.from && pv && pv.end && hm2m(e.from) !== null && hm2m(pv.end) !== null && d(pv.end, e.from) > 0) alert('⚠️ اتأكد من الوقت!\n\nنقل المضخة بدأ ' + e.from + '، وعربية ' + (pv.truck || '') + ' خلصت صب ' + pv.end + '.\nالنقل بيبدأ بعد ما العربية تخلص.');
+  if (e.to && nx && nx.start && hm2m(e.to) !== null && hm2m(nx.start) !== null && d(e.to, nx.start) > 0) return alert('⚠️ اتأكد من الوقت!\n\nنقل المضخة مكتوب لحد ' + e.to + '، وعربية ' + (nx.truck || '') + (+nx.split === 2 ? ' (باقي العربية اللي اتنقلت)' : '') + ' بدأت صب ' + nx.start + '.\nالنقل لازم يخلص قبل ما الصب يبدأ.');
+  else if (e.from && pv && pv.end && hm2m(e.from) !== null && hm2m(pv.end) !== null && d(pv.end, e.from) > 0) return alert('⚠️ اتأكد من الوقت!\n\nنقل المضخة بدأ ' + e.from + '، وعربية ' + (pv.truck || '') + ' خلصت صب ' + pv.end + '.\nالنقل بيبدأ بعد ما العربية تخلص.');
+  // مدة النقل: المعتاد من نص ساعة لـ 45 دقيقة — أقل من ربع ساعة تنبيه، وأكتر من 45 يأكد
+  if (e.from && e.to && hm2m(e.from) !== null && hm2m(e.to) !== null) {
+    var du = d(e.to, e.from); if (du < 0) du += 1440;
+    if (du < PM_MIN) alert('⚠️ نقل المضخة ' + du + ' دقيقة بس (من ' + e.from + ' لـ ' + e.to + ')\n\nالنقل عادةً من نص ساعة لـ 45 دقيقة — أقل من ربع ساعة غالباً الوقت مكتوب غلط. راجع البداية والنهاية.');
+    else if (du > PM_MAX && e.durOk !== du && !confirm('⏱ نقل المضخة ' + du + ' دقيقة (من ' + e.from + ' لـ ' + e.to + ') — أطول من المعتاد (نص ساعة لـ 45 دقيقة).\n\nالوقت ده صح؟\nموافق = أيوه صح · إلغاء = هعدّله')) { e.to = ''; touch(); renderReport(); toast('اكتب وقت انتهاء النقل الصح'); }
+    else if (du > PM_MAX) { var first = e.durOk !== du; e.durOk = du; touch(); if (first) pmWhy(j); }
+  }
 }
 function delEvent(j) { if (confirm('تمسح الحدث؟')) { cur.data.events.splice(j, 1); touch(); renderReport(); } }
 
@@ -1150,7 +1168,8 @@ function evCard(e, j, ro) {
       (e.to ? '<div class="tm"><label>إلى</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(e.to) + '" onchange="cur.data.events[' + j + '].to=this.value;touch();pmCheck(' + j + ')"' + dis + '></div>' :
         '<div class="tm"><label>إلى</label>' + (ro ? '' : '<button class="now" onclick="endEvent(' + j + ')">✅ خلص الآن</button>') + '</div>') + '</div>') +
     '<div style="margin-top:6px"><input value="' + esc(e.text) + '" placeholder="السبب / التفاصيل" oninput="cur.data.events[' + j + '].text=this.value;cur.data.events[' + j + '].cause=this.value;touch()"' + dis + '></div>' +
-    (e.type === 'pump_move' && !e.client ? pumpElement(e, j, dis) : '') + '</div>';
+    (e.type === 'pump_move' && !e.client ? pumpElement(e, j, dis) : '') +
+    (e.type === 'pump_move' && e.extCause ? '<div style="margin-top:6px;background:#eef6ff;border-radius:8px;padding:6px 8px;font-size:13px">📝 النقل طوّل بسبب مش من المشغل: <b>' + esc(e.extCause) + '</b> — مش هيتحسب في تقييمه' + (ro ? '' : ' <button class="mini" onclick="pmWhy(' + j + ')">تغيير</button>') + '</div>' : '') + '</div>';
 }
 /* نقل المضخة لعنصر تاني: العربيات اللي بعد النقل بتتحسب على العنصر الجديد */
 function pumpElement(e, j, dis) {
@@ -1947,17 +1966,18 @@ function renderPm() {
     '<p class="muted" style="font-size:12px;margin:6px 0 0"><b>وقت النقل</b> = من الساعة اللي الفني كتبها لبداية النقل لحد ما خلص. <b>الوقفة</b> = من آخر عربية خلصت قبل النقل لحد أول عربية بدأت بعده (الوقت اللي الموقع فضل من غير صب).</p></div>';
   if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted">⏳</p>'; return; }
   if (d.err) { document.getElementById('app').innerHTML = h + '<p class="center" style="color:#c0392b">⚠️ ' + esc(d.err) + '</p>'; return; }
-  var col = function (m) { return m === null ? '#7f8c8d' : m > 60 ? '#c0392b' : m > 40 ? '#b9770e' : '#1e7b3c'; };
+  var col = function (m) { return m === null ? '#7f8c8d' : (m < 15 || m > 60) ? '#c0392b' : m > 45 ? '#b9770e' : '#1e7b3c'; };
   h += '<div class="card" style="text-align:center"><div class="g2"><div><div class="muted">عدد النقلات</div><b style="font-size:22px">' + d.n + '</b></div><div><div class="muted">متوسط النقلة</div><b style="font-size:22px;color:' + col(d.avg) + '">' + fmtMin(d.avg) + '</b></div></div></div>';
   var by = pmS.by, G = by === 'op' ? (d.ops || []) : d.pumps;
   h += '<div class="g2" style="padding:0 10px 6px;gap:6px">' + [['pump', '🏗 حسب المضخة'], ['op', '👷 حسب المشغل']].map(function (t) { return '<button class="btn ' + (by === t[0] ? '' : 'l') + '" onclick="pmS.by=\'' + t[0] + '\';pmS.open={};renderPm()">' + t[1] + '</button>'; }).join('') + '</div>';
   h += '<div class="card" style="padding:8px"><h3 style="margin:2px 4px 6px">' + (by === 'op' ? 'كل مشغل' : 'كل مضخة') + '</h3><table style="width:100%;border-collapse:collapse;font-size:14px;text-align:center"><tr class="muted" style="font-size:12px"><td style="text-align:right">' + (by === 'op' ? 'المشغل' : 'المضخة') + '</td><td>نقلات</td><td>متوسط النقل</td><td>أقل / أكتر</td><td>متوسط الوقفة</td></tr>' +
     (G.map(function (p) { return '<tr style="border-top:1px solid #eef1f4;cursor:pointer" onclick="pmS.open[\'' + esc(p.pump) + '\']=!pmS.open[\'' + esc(p.pump) + '\'];renderPm()"><td style="text-align:right;padding:6px 2px"><b>' + esc(p.pump) + '</b></td><td>' + p.n + '</td><td style="color:' + col(p.avg) + ';font-weight:bold">' + fmtMin(p.avg) + '</td><td class="muted">' + (p.min === null ? '—' : p.min + ' / ' + p.max) + '</td><td>' + fmtMin(p.gap) + '</td></tr>' +
-      (p.noTime ? '<tr><td colspan="5" class="muted" style="font-size:11px;text-align:right">⚠️ ' + p.noTime + ' نقلة من غير وقت مكتوب</td></tr>' : ''); }).join('') || '<tr><td colspan="5" class="muted">مفيش نقلات في الفترة دي</td></tr>') + '</table></div>';
+      (p.noTime > 0 ? '<tr><td colspan="5" class="muted" style="font-size:11px;text-align:right">⚠️ ' + p.noTime + ' نقلة من غير وقت مكتوب</td></tr>' : '') +
+      (p.ext ? '<tr><td colspan="5" style="font-size:11px;text-align:right;color:#1f4e78">📝 ' + p.ext + ' نقلة طوّلت بسبب مش من المشغل — مش محسوبة في المتوسط</td></tr>' : ''); }).join('') || '<tr><td colspan="5" class="muted">مفيش نقلات في الفترة دي</td></tr>') + '</table></div>';
   var sel = Object.keys(pmS.open).filter(function (k) { return pmS.open[k]; }), L = d.moves.filter(function (m) { return !sel.length || pmS.open[by === 'op' ? m.op : m.pump]; });
   h += '<div class="card" style="padding:8px"><h3 style="margin:2px 4px 6px">النقلات' + (sel.length ? ' — ' + sel.map(esc).join('، ') : '') + ' (' + L.length + ')</h3>' + L.slice(0, 300).map(function (m) {
-    return '<div style="padding:6px 2px;border-bottom:1px solid #eef1f4"><div style="display:flex;justify-content:space-between"><span><b>' + esc(m.pump) + '</b> · ' + esc(m.op || '؟') + ' · ' + esc(m.client) + (m.toEl ? ' ← ' + esc(m.toEl) : '') + '</span><b style="color:' + col(m.dur) + '">' + (m.dur === null ? 'من غير وقت' : m.dur + ' د') + '</b></div>' +
-      '<div class="muted" style="font-size:12px">' + esc(m.date.slice(5)) + ' · ' + esc(m.from || '؟') + ' ← ' + esc(m.to || '؟') + (m.gap !== null ? ' · الوقفة ' + fmtMin(m.gap) : '') + (m.cause ? ' · ' + esc(m.cause) : '') + ' · ' + esc(m.tech) + '</div></div>';
+    return '<div style="padding:6px 2px;border-bottom:1px solid #eef1f4"><div style="display:flex;justify-content:space-between"><span><b>' + esc(m.pump) + '</b> · ' + esc(m.op || '؟') + ' · ' + esc(m.client) + (m.toEl ? ' ← ' + esc(m.toEl) : '') + '</span><b style="color:' + col(m.dur) + '">' + (m.dur === null ? 'من غير وقت' : m.dur + ' د' + (m.dur < 15 ? ' ⚠️ قليل' : m.dur > 45 ? (m.ok ? ' ✓ الفني أكد' : ' ⚠️ طويل') : '')) + '</b>' + (m.ext ? '' : '') + '</div>' +
+      '<div class="muted" style="font-size:12px">' + esc(m.date.slice(5)) + ' · ' + esc(m.from || '؟') + ' ← ' + esc(m.to || '؟') + (m.gap !== null ? ' · الوقفة ' + fmtMin(m.gap) : '') + (m.cause ? ' · ' + esc(m.cause) : '') + ' · ' + esc(m.tech) + '</div>' + (m.ext ? '<div style="font-size:12px;color:#1f4e78">📝 ' + esc(m.ext) + ' — مش من المشغل (مش في المتوسط)</div>' : '') + '</div>';
   }).join('') + '</div>';
   document.getElementById('app').innerHTML = h;
 }
@@ -3364,7 +3384,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v177', updShown = false;
+var APP_V = 'site-sheet-v179', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
