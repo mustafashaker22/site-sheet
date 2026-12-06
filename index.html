@@ -205,7 +205,7 @@ function purgeBefore(t) {
 var syncing = false;
 function syncAll(force) {
   setNet();
-  if (syncing || !navigator.onLine || !S.api || !S.code || S.role === 'view' || S.role === 'acct' || (S.role === 'store' || S.role === 'maint' || S.role === 'stmgr')) return;
+  if (syncing || !navigator.onLine || !S.api || !S.code || S.role === 'view' || S.role === 'acct' || S.role === 'exec' || (S.role === 'store' || S.role === 'maint' || S.role === 'stmgr')) return;
   if (S.role === 'sup') { if ((S.prod || []).some(function (d) { return !d.synced; }) || force) syncProd(false); if ((S.siloQ || []).some(function (d) { return !d.synced; })) syncSilo(false); return syncDispatch(force); }
   var ids = S.order.filter(function (id) {
     var r = S.reports[id]; if (!r || r.closedSynced) return false;
@@ -324,8 +324,8 @@ function touch() { if (!cur) return; cur.updatedAt = Date.now(); save(); setNet(
 
 // ===================== الشاشات =====================
 function render() {
-  if (S.role !== 'sup' && S.role !== 'view' && S.role !== 'acct' && !(S.role === 'store' || S.role === 'maint' || S.role === 'stmgr') && view === 'home') try { autoClean(12); } catch (e) {}
-  document.getElementById('who').textContent = S.name ? (S.mgr ? '👔 المدير: ' : S.role === 'sup' ? 'المشرف: ' : S.role === 'view' ? '🏢 ' : S.role === 'acct' ? '🧾 المحاسب: ' : S.role === 'store' ? '📦 أمين المخزن: ' : S.role === 'maint' ? '🔧 مدير الصيانة: ' : S.role === 'stmgr' ? '🏭 مدير المحطة: ' : 'الفني: ') + S.name : '';
+  if (S.role !== 'sup' && S.role !== 'view' && S.role !== 'acct' && S.role !== 'exec' && !(S.role === 'store' || S.role === 'maint' || S.role === 'stmgr') && view === 'home') try { autoClean(12); } catch (e) {}
+  document.getElementById('who').textContent = S.name ? (S.mgr ? '👔 المدير: ' : S.role === 'sup' ? 'المشرف: ' : S.role === 'view' ? '🏢 ' : S.role === 'acct' ? '🧾 المحاسب: ' : S.role === 'exec' ? '👷 مشرف التنفيذ: ' : S.role === 'store' ? '📦 أمين المخزن: ' : S.role === 'maint' ? '🔧 مدير الصيانة: ' : S.role === 'stmgr' ? '🏭 مدير المحطة: ' : 'الفني: ') + S.name : '';
   setNet();
   if (!S.api) return renderNoApi();
   if (!S.code) return renderLogin();
@@ -336,6 +336,7 @@ function render() {
   try { if (S.preview || S.guest) { previewBar(); document.body.style.paddingTop = '36px'; } else { var pb = document.getElementById('pvbar'); if (pb) pb.remove(); document.body.style.paddingTop = ''; } } catch (e) {}
   if (S.role === 'view') return renderView();
   if (S.role === 'acct') { if (view !== 'rep13') { view = 'rep13'; repDate = repDate || yday(); repData = null; setTimeout(loadProdRep, 30); } return renderProdRep(); }
+  if (S.role === 'exec' || view === 'exec') return renderExec();
   if ((S.role === 'store' || S.role === 'maint' || S.role === 'stmgr') || view === 'wh') return renderWh();
   if (S.mgr && view === 'act') return renderAct();
   if (S.mgr && view === 'mdisp') return renderMDisp();
@@ -372,7 +373,7 @@ function login() {
   toast('⏳ بيتأكد…');
   api({ action: 'login', code: c }).then(function (r) {
     if (!r.ok) return toast('❌ ' + (r.error || 'الكود غلط'));
-    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; S.guest = !!r.guest; if (r.shiftInfo) S.shiftInfo = r.shiftInfo; if (r.curSilo !== undefined) S.curSilo = r.curSilo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); if (S.role !== 'view' && S.role !== 'acct' && !(S.role === 'store' || S.role === 'maint' || S.role === 'stmgr')) { syncAll(true); if (!S.guest) restoreMine(true); }
+    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; S.guest = !!r.guest; if (r.shiftInfo) S.shiftInfo = r.shiftInfo; if (r.curSilo !== undefined) S.curSilo = r.curSilo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); if (S.role !== 'view' && S.role !== 'acct' && S.role !== 'exec' && !(S.role === 'store' || S.role === 'maint' || S.role === 'stmgr')) { syncAll(true); if (!S.guest) restoreMine(true); }
   }).catch(function () { toast('❌ مقدرتش أوصل للسيرفر'); });
 }
 /** عربية جديدة خرجت للفني: صوت/اهتزاز + إشعار على الموبايل */
@@ -1853,6 +1854,92 @@ function whConsHtml() {
   h += '<p class="muted" style="padding:0 12px;font-size:12px">الاستهلاك محسوب من الخروج: الرمل والسن من الخلطات، والأسمنت من السايلو اللي اشتغلت منه كل عربية، والإضافة من QC-F-25 وإضافات الموقع. آخر المدة = أول المدة + التوريد − الاستهلاك ± الجرد.</p>';
   return h;
 }
+// ===================== 👷 متابعة العربيات (مشرف التنفيذ) =====================
+var ex = { d: null, busy: false, open: {}, t: null };
+function exOpen() { view = 'exec'; ex.d = null; render(); }
+function exLoad() {
+  if (ex.busy || !navigator.onLine) return; ex.busy = true;
+  api({ action: 'execview', code: S.code }).then(function (r) { ex.busy = false; ex.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; if (view === 'exec' || S.role === 'exec') renderExec(); else if (S.role === 'stmgr' && !ex.wsf) renderWh(); }).catch(function () { ex.busy = false; });
+}
+function exBrk(id, truck) {
+  noteEd('🛠 العطل في العربية ' + (truck || '') + ' (إيه اللي حصل؟ مكانها فين؟)', '', function (v) {
+    v = String(v || '').trim(); if (!v) return toast('اكتب العطل');
+    var tk = truck; if (!tk) { tk = prompt('رقم العربية:'); if (!tk) return; }
+    api({ action: 'execbrk', code: S.code, disp: id || '', truck: tk, note: v }).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); ex.d = r; toast('🛠 اتسجل العطل واتبعت للمدير'); renderExec(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
+  });
+}
+function fmtMin(m) { if (m === null || m === undefined) return '—'; m = +m; return m < 60 ? m + ' د' : Math.floor(m / 60) + ' س ' + (m % 60) + ' د'; }
+function fleetHtml(f, full) {
+  if (!f) return '';
+  var box = function (t, n, sub, c) { return '<div style="background:' + c + ';border-radius:10px;padding:6px 4px;text-align:center"><div class="muted" style="font-size:12px">' + t + '</div><b style="font-size:20px">' + n + '</b>' + (sub ? '<div class="muted" style="font-size:11px">' + sub + '</div>' : '') + '</div>'; };
+  var h = '<div class="card" style="padding:10px"><h3 style="margin:0 0 6px">🚛 الأسطول دلوقتي</h3>' +
+    '<div class="muted" style="font-weight:bold;font-size:13px">العربيات (' + f.trucks.all + ')</div><div class="g3" style="gap:6px;margin:4px 0 8px">' + box('شغالة', f.trucks.work.length, '', '#e8f6ee') + box('في المحطة', Math.max(0, f.trucks.idle), '', '#eef3f8') + box('في الورشة', f.trucks.ws.length, '', f.trucks.ws.length ? '#fdecea' : '#f4f4f4') + '</div>' +
+    '<div class="muted" style="font-weight:bold;font-size:13px">المضخات (' + f.pumps.all + ')</div><div class="g3" style="gap:6px;margin:4px 0 6px">' + box('شغالة', f.pumps.work.length, '', '#e8f6ee') + box('فاضية', Math.max(0, f.pumps.idle), '', '#eef3f8') + box('في الورشة', f.pumps.ws.length, '', f.pumps.ws.length ? '#fdecea' : '#f4f4f4') + '</div>';
+  if (full && f.pumps.work.length) h += '<div class="muted" style="font-size:12px;margin-bottom:6px">🟢 ' + f.pumps.work.map(function (p) { return esc(p.p) + ' عند ' + esc(p.c); }).join(' · ') + '</div>';
+  if (full && f.trucks.work.length) h += '<div class="muted" style="font-size:12px;margin-bottom:6px">🚚 شغالة: ' + f.trucks.work.map(esc).join('، ') + '</div>';
+  h += '<div style="font-weight:bold;margin:6px 0 2px">🔧 الورشة' + (f.shop.length ? ' (' + f.shop.length + ')' : '') + '</div>' + (f.shop.map(function (x) {
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #eef1f4"><span><b>' + (x.kind === 'مضخة' ? '🏗 ' : '🚚 ') + esc(x.no) + '</b> <span style="color:' + ((x.min || 0) > 240 ? '#c0392b' : '#b9770e') + ';font-weight:bold">واقفة ' + fmtMin(x.min) + '</span><br><span class="muted" style="font-size:12px">من ' + esc(x.since) + ' · ' + esc(x.note) + ' · ' + esc(x.by) + '</span></span>' +
+      (S.guest ? '' : '<button class="btn g mini" style="width:auto;padding:4px 10px" data-i="' + x.id + '" data-n="' + esc(x.no) + '" onclick="wsOut(this.dataset.i,this.dataset.n)">✅ خرجت</button>') + '</div>';
+  }).join('') || '<p class="muted" style="margin:2px 0">مفيش حاجة في الورشة</p>');
+  if (!S.guest) h += ex.wsf ? '<div style="background:#f6f8fa;border-radius:10px;padding:8px;margin-top:8px"><div class="g2" style="gap:6px"><select id="wsK" onchange="wsList()"><option>عربية</option><option>مضخة</option></select><select id="wsN"></select></div>' +
+    '<input id="wsR" placeholder="السبب (كاوتش، فرامل، دبرياج…)" style="margin-top:6px"><div class="g2" style="gap:6px;margin-top:6px"><input id="wsT" type="time" value="' + nowHM() + '"><button class="btn y" onclick="wsIn()">🔧 دخلت الورشة</button></div><button class="btn l mini" style="margin-top:6px" onclick="ex.wsf=0;renderExecAny()">إلغاء</button></div>'
+    : '<button class="btn l" style="margin-top:8px" onclick="ex.wsf=1;renderExecAny();wsList()">🔧 دخول الورشة (عربية / مضخة)</button>';
+  return h + '</div>';
+}
+function nowHM() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+function renderExecAny() { if (S.role === 'exec' || view === 'exec') renderExec(); else if (S.role === 'stmgr') renderWh(); else render(); setTimeout(wsList, 0); }
+function wsList() { var k = document.getElementById('wsK'), n = document.getElementById('wsN'); if (!k || !n || !ex.d || !ex.d.fleet) return; var f = ex.d.fleet, L = k.value === 'مضخة' ? f.plist : f.tlist, cur = n.value;
+  n.innerHTML = '<option value="">' + (k.value === 'مضخة' ? 'المضخة' : 'العربية') + '…</option>' + L.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
+function wsIn() {
+  var k = document.getElementById('wsK').value, n = document.getElementById('wsN').value, r = document.getElementById('wsR').value.trim(), t = document.getElementById('wsT').value;
+  if (!n) return toast('اختار ' + k); if (!r) return toast('اكتب السبب');
+  var nm = nowHM(); if (t && t > nm && !(nm < '01:00')) return toast('⚠️ الساعة دلوقتي ' + nm + ' — الوقت ' + t + ' لسه مجاش');
+  api({ action: 'wsin', code: S.code, kind: k, no: n, note: r, time: t }).then(function (x) { if (!x || !x.ok) return toast('❌ ' + ((x && x.error) || 'مشكلة')); ex.d = x; ex.wsf = 0; toast('🔧 اتسجلت في الورشة'); renderExecAny(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
+}
+function wsOut(id, n) {
+  if (!confirm(n + ' خرجت من الورشة دلوقتي؟')) return;
+  api({ action: 'wsout', code: S.code, id: id }).then(function (x) { if (!x || !x.ok) return toast('❌ ' + ((x && x.error) || 'مشكلة')); ex.d = x; toast('✅ ' + n + ' خرجت من الورشة'); renderExecAny(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
+}
+function renderExec() {
+  if (!ex.d && !ex.busy) setTimeout(exLoad, 20);
+  clearTimeout(ex.t); ex.t = setTimeout(function () { if (S.role === 'exec' || view === 'exec') { exLoad(); } }, 60000);
+  var d = ex.d, h = S.role === 'exec' ? '' : '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=\'home\';render()">◀ رجوع</button></div>';
+  if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted" style="padding:30px">⏳ بيحمّل العربيات…</p>'; return; }
+  if (d.err) { document.getElementById('app').innerHTML = h + '<p class="center" style="color:#c0392b;padding:20px">⚠️ ' + esc(d.err) + '</p>'; return; }
+  var chip = function (st) { var c = { 'في الطريق': '#1f4e78', 'مستنية': '#b9770e', 'بتصب': '#1e7b3c', 'خلصت': '#7f8c8d', 'عطلانة': '#c0392b', 'بدون فني': '#7f8c8d' }[st] || '#555'; return '<span style="background:' + c + ';color:#fff;border-radius:8px;padding:1px 8px;font-size:12px">' + esc(st) + '</span>'; };
+  var tl = function (x) { return [['خروج', x.exit], ['وصول', x.arrival], ['بداية', x.start], ['نهاية', x.end]].filter(function (p) { return p[1]; }).map(function (p) { return p[0] + ' ' + esc(p[1]); }).join(' · '); };
+  var trow = function (x, showC) { return '<div style="padding:7px 2px;border-bottom:1px solid #eef1f4' + (x.late.length ? ';background:#fff3f0' : '') + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span><b>' + esc(x.truck) + '</b> ' + chip(x.state) + (showC ? ' <span class="muted">' + esc(x.client) + '</span>' : '') + '</span><span><b>' + x.qty + ' م³</b> <span class="muted" style="font-size:12px">جهد ' + esc(x.grade) + '</span> <button class="btn l mini" style="width:auto;padding:2px 8px" onclick="exBrk(\'' + x.id + '\',\'' + esc(x.truck) + '\')">🛠</button></span></div>' +
+    '<div class="muted" style="font-size:12px">' + tl(x) + (x.driver ? ' · ' + esc(x.driver) : '') + '</div>' + (x.late.length ? '<div style="color:#c0392b;font-size:12px;font-weight:bold">⏰ ' + x.late.map(esc).join(' · ') + '</div>' : '') + '</div>'; };
+  var late = d.trucks.filter(function (x) { return x.late.length && x.state !== 'خلصت'; }), lateDone = d.trucks.filter(function (x) { return x.late.length && x.state === 'خلصت'; });
+  h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🚚 العربيات لحد ' + esc(d.at) + '</h3><button class="btn l mini" style="width:auto" onclick="exLoad();toast(\'⏳ بيحدّث…\')">🔄</button></div>' +
+    '<div class="g3" style="text-align:center;margin-top:8px"><div><div class="muted">العربيات</div><b style="font-size:22px">' + d.n + '</b></div><div><div class="muted">الكمية</div><b style="font-size:22px">' + d.total + '</b> م³</div><div><div class="muted">متأخرة دلوقتي</div><b style="font-size:22px;color:' + (late.length ? '#c0392b' : '#1e7b3c') + '">' + late.length + '</b></div></div>' +
+    '<p class="muted" style="font-size:11px;margin:6px 0 0">متأخرة = في الطريق أكتر من ' + d.late.transit + ' د' + ((d.far || []).length ? ' (' + d.far.map(esc).join('، ') + ' د)' : '') + ' · مستنية في الموقع أكتر من ' + d.late.wait + ' د · أكتر من ' + d.late.total + ' د من الخروج. بيتحدّث كل دقيقة.</p></div>';
+  h += fleetHtml(d.fleet, true);
+  if (late.length) h += '<div class="card" style="border:2px solid #c0392b;padding:8px"><h3 style="margin:0 4px 4px;color:#c0392b">⏰ متأخرة دلوقتي (' + late.length + ')</h3>' + late.map(function (x) { return trow(x, true); }).join('') + '</div>';
+  if ((d.brk || []).length) h += '<div class="card" style="padding:8px"><h3 style="margin:0 4px 4px">🛠 أعطال النهارده</h3>' + d.brk.map(function (b) { return '<div style="padding:5px 2px;border-bottom:1px solid #eef1f4"><b>' + esc(b.truck) + '</b> <span class="muted">' + esc(b.time) + (b.client ? ' · ' + esc(b.client) : '') + ' · ' + esc(b.by) + '</span><br>' + esc(b.note) + '</div>'; }).join('') + '</div>';
+  h += '<div style="padding:0 10px 8px"><button class="btn y" onclick="exBrk(\'\',\'\')">🛠 تسجيل عطل لعربية</button></div>';
+  h += (d.clients || []).map(function (c) {
+    var tr = d.trucks.filter(function (x) { return x.client === c.client; }), op = ex.open[c.client];
+    return '<div class="card" style="padding:8px"><div style="cursor:pointer" onclick="ex.open[this.dataset.c]=!ex.open[this.dataset.c];renderExec()" data-c="' + esc(c.client) + '"><div style="display:flex;justify-content:space-between"><b>' + esc(c.client) + (c.site ? ' <span class="muted" style="font-weight:normal">— ' + esc(c.site) + '</span>' : '') + '</b><b>' + c.qty + ' م³</b></div>' +
+      '<div class="muted" style="font-size:13px">' + c.trucks + ' عربية · اتصب ' + c.done + ' م³' + (c.road ? ' · 🚚 ' + c.road + ' في الطريق' : '') + (c.wait ? ' · ⏳ ' + c.wait + ' مستنية' : '') + (c.pour ? ' · 🟢 ' + c.pour + ' بتصب' : '') + ' · آخر خروج ' + esc(c.last) + '</div>' +
+      '<div class="muted" style="font-size:12px">' + c.grades.map(function (g) { return 'جهد ' + esc(g.grade) + ': ' + g.qty; }).join(' · ') + '</div>' +
+      (c.stop ? '<div style="color:#b9770e;font-size:13px;font-weight:bold">⏸ الصب واقف من ' + c.stop + ' دقيقة (آخر عربية خلصت ' + esc(c.lastEnd) + ')</div>' : '') + '<div class="muted" style="font-size:11px">' + (op ? '▲ إخفاء العربيات' : '▼ العربيات') + '</div></div>' +
+      (op ? tr.map(function (x) { return trow(x, false); }).join('') : '') + '</div>';
+  }).join('') || '<p class="center muted">مفيش عربيات خرجت النهارده</p>';
+  if (S.role === 'exec') h += '<div style="padding:10px"><button class="btn l" style="width:100%" onclick="logout()">خروج</button></div>';
+  document.getElementById('app').innerHTML = h;
+}
+// مدير المحطة: أكواد مشرفين التنفيذ
+var stu = null;
+function stuOpen() { if (stu) { stu = null; return renderWh(); } stu = { users: null }; renderWh(); stuCall({ op: 'list' }); }
+function stuCall(b, msg) { b.action = 'stusers'; b.code = S.code; api(b).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); stu = stu || {}; stu.users = r.users; if (r.code) alert((msg || '✅') + '\n\n' + (r.name || b.name || '') + ' — الكود: ' + r.code + '\nابعته له في رسالة خاصة.'); else if (msg) toast(msg); renderWh(); }).catch(function () { toast('⚠️ مشكلة في النت'); }); }
+function stuHtml() {
+  var L = stu.users;
+  return '<div class="card"><h3 style="margin-top:0">👷 مشرفين التنفيذ</h3><p class="muted" style="margin:0 0 6px;font-size:13px">بيشوفوا كل العربيات لحظي (اتأخرت ولا لأ)، وكل عميل طلعله إيه، وبيسجلوا أعطال العربيات.</p>' +
+    (L === null ? '<p class="muted">⏳</p>' : L.map(function (x) { return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #eef1f4"><span><b>' + esc(x.name) + '</b> <span class="muted">' + esc(x.code) + '</span>' + (x.status === 'موقوف' ? ' <span class="st p">موقوف</span>' : '') + '</span><span>' +
+      '<button class="btn l mini" style="width:auto" data-n="' + esc(x.name) + '" onclick="stuCall({op:\'' + (x.status === 'موقوف' ? 'start' : 'stop') + '\',name:this.dataset.n},\'' + (x.status === 'موقوف' ? '✅ اتفعّل' : '⛔ اتوقف') + '\')">' + (x.status === 'موقوف' ? '✅ تفعيل' : '⛔ إيقاف') + '</button> <button class="btn l mini" style="width:auto" data-n="' + esc(x.name) + '" onclick="if(confirm(\'كود جديد لـ \'+this.dataset.n+\'؟ القديم هيبطل\'))stuCall({op:\'newcode\',name:this.dataset.n},\'🔑 كود جديد\')">🔑</button></span></div>'; }).join('') || '<p class="muted">لسه مفيش</p>') +
+    '<div style="display:flex;gap:6px;margin-top:8px"><input id="stuN" placeholder="اسم مشرف التنفيذ" style="flex:1"><button class="btn g" style="width:auto;padding:8px 14px" onclick="var n=document.getElementById(\'stuN\').value.trim();if(!n)return toast(\'اكتب الاسم\');stuCall({op:\'add\',name:n},\'✅ اتضاف\')">➕ إضافة</button></div></div>';
+}
 function renderWh() {
   var d = whD, isWhRole = S.role === 'store' || S.role === 'maint' || S.role === 'stmgr';
   if (d && S.preview && S.preview !== 'stmgr') d = Object.assign({}, d, { boss: false });   // المعاينة بصلاحيات الدور ده
@@ -1860,6 +1947,8 @@ function renderWh() {
   var h = '';
   if (!isWhRole) h += '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=\'home\';whF=null;render()">◀ رجوع</button></div>';
   if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted" style="padding:30px">⏳ بيحمّل المخزن…</p>'; return; }
+  if (S.role === 'stmgr') h += '<div class="g2" style="padding:8px 10px 0"><button class="btn" style="background:#1f4e78" onclick="exOpen()">🚚 متابعة العربيات لحظي</button><button class="btn l" onclick="stuOpen()">👷 مشرفين التنفيذ</button></div>' + (stu ? stuHtml() : '') + (ex.d && ex.d.fleet ? fleetHtml(ex.d.fleet, true) : '<p class="muted center" style="font-size:12px">⏳ الأسطول…</p>');
+  if (S.role === 'stmgr') { if (!ex.d && !ex.busy) setTimeout(exLoad, 50); clearTimeout(ex.t2); ex.t2 = setTimeout(function () { if (S.role === 'stmgr' && view !== 'exec') exLoad(); }, 60000); }
   var tabs = []; if (d.canRaw && S.role !== 'maint') tabs.push(['raw', '🏗 الخامات'], ['cons', '📊 الاستهلاك']); if (d.canParts) tabs.push(['parts', '🔧 قطع الغيار']);
   if (!whTab || !tabs.some(function (t) { return t[0] === whTab; })) whTab = tabs[0] ? tabs[0][0] : '';
   if (tabs.length > 1) h += '<div style="padding:8px 10px 0;display:grid;gap:6px;grid-template-columns:repeat(' + tabs.length + ',1fr)">' + tabs.map(function (t) { return '<button class="btn ' + (whTab === t[0] ? 'g' : 'l') + '" onclick="whTab=\'' + t[0] + '\';whF=null;renderWh()">' + t[1] + '</button>'; }).join('') + '</div>';
@@ -2035,14 +2124,14 @@ function renderAdmin() {
     '<button class="btn ' + (admTab === 'lists' ? '' : 'l') + '" onclick="admTab=\'lists\';renderAdmin()">العملاء والعربيات</button></div></div>';
   if (!admD) h += '<p class="center muted">…</p>';
   else if (admTab === 'users') {
-    h += '<div class="card"><h3>➕ مستخدم جديد (فني، مشرف، مدير محطة، صيانة، مخزن، دايركتور، محاسب، ضيف)</h3><label>الاسم</label><input id="auName" placeholder="الاسم بالكامل">' +
-      '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option><option>أمين مخزن</option><option>مدير صيانة</option><option>مدير محطة</option><option value="دايركتور جودة">🎓 دايركتور جودة (المكعبات والتكسير المعتمدة)</option><option value="ضيف">👀 ضيف (يتفرج على كل حاجة من غير تعديل)</option><option value="محاسب">🧾 محاسب (الإنتاجية المأكدة + Excel)</option></select></div>' +
+    h += '<div class="card"><h3>➕ مستخدم جديد (فني، مشرف، مشرف تنفيذ، مدير محطة، صيانة، مخزن، دايركتور، محاسب، ضيف)</h3><label>الاسم</label><input id="auName" placeholder="الاسم بالكامل">' +
+      '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option><option>أمين مخزن</option><option>مدير صيانة</option><option>مدير محطة</option><option value="دايركتور جودة">🎓 دايركتور جودة (المكعبات والتكسير المعتمدة)</option><option value="ضيف">👀 ضيف (يتفرج على كل حاجة من غير تعديل)</option><option value="محاسب">🧾 محاسب (الإنتاجية المأكدة + Excel)</option><option value="مشرف تنفيذ">👷 مشرف تنفيذ (متابعة العربيات + الأعطال)</option></select></div>' +
       '<div><label>الكود (اختياري)</label><input id="auCode" inputmode="numeric" placeholder="سيبه فاضي = يتعمل لوحده"></div></div>' +
       '<div style="height:8px"></div><button class="btn" onclick="admAddUser()">➕ إضافة</button></div>';
-    var grp = { 'مشرف': [], 'فني': [], 'مدير': [], 'عرض': [], 'ضيف': [], 'محاسب': [], 'أمين مخزن': [], 'مدير صيانة': [], 'مدير محطة': [] };
-    admD.users.forEach(function (x) { var rr = String(x.role || ''); (grp[rr] || (/محاسب|حسابات/.test(rr) ? grp['محاسب'] : /ضيف|تصفح/.test(rr) ? grp['ضيف'] : /دايركت|ديركت|عرض/i.test(rr) ? grp['عرض'] : /أمين|امين/.test(rr) ? grp['أمين مخزن'] : /صيان/.test(rr) ? grp['مدير صيانة'] : /محط/.test(rr) ? grp['مدير محطة'] : /مدير/.test(rr) ? grp['مدير'] : /مشرف/.test(rr) ? grp['مشرف'] : grp['فني'])).push(x); });
-    ['مشرف', 'فني', 'مدير محطة', 'مدير صيانة', 'أمين مخزن', 'عرض', 'محاسب', 'ضيف'].forEach(function (g) { if (!grp[g].length && ['مشرف', 'فني'].indexOf(g) < 0) return;
-      h += '<div class="card list" style="padding:0"><h3 style="padding:10px 10px 0">' + (g === 'مشرف' ? '🧑‍💼 المشرفين' : g === 'عرض' ? '🎓 الدايركتور (المكعبات والتكسير)' : g === 'ضيف' ? '👀 ضيوف (تصفح بس)' : g === 'محاسب' ? '🧾 المحاسبين (الإنتاجية المأكدة)' : g === 'فني' ? '👷 الفنيين' : ({ 'مدير محطة': '🏭 مدير المحطة', 'مدير صيانة': '🔧 الصيانة', 'أمين مخزن': '📦 المخزن' })[g]) + ' (' + grp[g].filter(function (x) { return x.status === 'فعال'; }).length + ' فعال)</h3>' +
+    var grp = { 'مشرف': [], 'فني': [], 'مدير': [], 'عرض': [], 'ضيف': [], 'محاسب': [], 'مشرف تنفيذ': [], 'أمين مخزن': [], 'مدير صيانة': [], 'مدير محطة': [] };
+    admD.users.forEach(function (x) { var rr = String(x.role || ''); (grp[rr] || (/تنفيذ/.test(rr) ? grp['مشرف تنفيذ'] : /محاسب|حسابات/.test(rr) ? grp['محاسب'] : /ضيف|تصفح/.test(rr) ? grp['ضيف'] : /دايركت|ديركت|عرض/i.test(rr) ? grp['عرض'] : /أمين|امين/.test(rr) ? grp['أمين مخزن'] : /صيان/.test(rr) ? grp['مدير صيانة'] : /محط/.test(rr) ? grp['مدير محطة'] : /مدير/.test(rr) ? grp['مدير'] : /مشرف/.test(rr) ? grp['مشرف'] : grp['فني'])).push(x); });
+    ['مشرف', 'فني', 'مدير محطة', 'مدير صيانة', 'أمين مخزن', 'مشرف تنفيذ', 'عرض', 'محاسب', 'ضيف'].forEach(function (g) { if (!grp[g].length && ['مشرف', 'فني'].indexOf(g) < 0) return;
+      h += '<div class="card list" style="padding:0"><h3 style="padding:10px 10px 0">' + (g === 'مشرف' ? '🧑‍💼 المشرفين' : g === 'عرض' ? '🎓 الدايركتور (المكعبات والتكسير)' : g === 'ضيف' ? '👀 ضيوف (تصفح بس)' : g === 'محاسب' ? '🧾 المحاسبين (الإنتاجية المأكدة)' : g === 'مشرف تنفيذ' ? '👷 مشرفين التنفيذ' : g === 'فني' ? '👷 الفنيين' : ({ 'مدير محطة': '🏭 مدير المحطة', 'مدير صيانة': '🔧 الصيانة', 'أمين مخزن': '📦 المخزن' })[g]) + ' (' + grp[g].filter(function (x) { return x.status === 'فعال'; }).length + ' فعال)</h3>' +
         grp[g].map(function (x) {
           var off = x.status === 'موقوف', k = esc(x.name);
           return '<div class="it" style="' + (off ? 'opacity:.55' : '') + '"><div><b>' + k + '</b>' + (off ? ' <span style="color:#c0392b">⛔ موقوف</span>' : '') +
@@ -2461,7 +2550,7 @@ function renderSup() {
     var sec = function (t, body) { return '<div class="card" style="padding:10px"><div class="muted" style="font-weight:bold;margin-bottom:6px">' + t + '</div>' + body + '</div>'; };
     var tab = S.mgrTab || 'ops';
     if (tab !== 'ops') {
-      var body = tab === 'rep' ? sec('📊 التقارير والجودة', '<div class="g2"><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '<button class="btn l" onclick="openMDisp()">🚚 كل خروج اليوم</button><button class="btn l" onclick="openAct()">📜 سجل النشاط</button></div>') + dayPrintCard()
+      var body = tab === 'rep' ? sec('📊 التقارير والجودة', '<div class="g2"><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '<button class="btn l" onclick="openMDisp()">🚚 كل خروج اليوم</button><button class="btn l" onclick="openAct()">📜 سجل النشاط</button><button class="btn l" onclick="exOpen()">👷 متابعة العربيات لحظي</button></div>') + dayPrintCard()
         : tab === 'stock' ? sec('🏭 المخزون والخلطات', '<div class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openWh()">🏗 المخزن: الخامات وقطع الغيار والمستخلص</button></div>') + siloCards(true)
         : sec('👁 شوف البرنامج كأنك…', '<p class="muted" style="margin:0 0 6px;font-size:13px">عشان تشوف كل شاشة زي ما صاحبها شايفها. أي حاجة تسجّلها في المعاينة بتتسجل باسمك.</p><div class="g3">' +
             [['tech', '👷 فني'], ['sup', '🧑‍💼 مشرف'], ['store', '📦 أمين مخزن'], ['maint', '🔧 مدير صيانة'], ['stmgr', '🏭 مدير محطة'], ['view', '🏢 الإدارة (عرض)']].map(function (r) { return '<button class="btn l mini" onclick="previewAs(\'' + r[0] + '\')">' + r[1] + '</button>'; }).join('') + '</div>') +
@@ -2471,9 +2560,9 @@ function renderSup() {
       document.getElementById('app').innerHTML = body + mgrNav();
       return;
     }
-    h = dashCard() + sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn);
+    h = dashCard() + sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn + '<div style="height:6px"></div><button class="btn l" style="width:100%" onclick="exOpen()">🚛 العربيات والمضخات والورشة</button>');
   } else {
-    h = '<div style="padding:10px 10px 0">' + swBtn + '</div>' + '<div class="card" style="padding:8px 12px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">🧱 مكعبات اتاخدت النهارده</div>' + cubeTakenHtml() + '</div>' +
+    h = '<div style="padding:10px 10px 0">' + swBtn + '<div style="height:6px"></div><button class="btn l" style="width:100%" onclick="exOpen()">🚛 العربيات والمضخات والورشة</button></div>' + '<div class="card" style="padding:8px 12px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">🧱 مكعبات اتاخدت النهارده</div>' + cubeTakenHtml() + '</div>' +
       '<div style="padding:10px" class="g2"><button class="btn g big" onclick="newDispatch()">🚚 خروج عربية جديدة</button><button class="btn big" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div>' +
       '<div style="padding:0 10px" class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '</div>' + siloCards(true);
   }
@@ -3186,7 +3275,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v167', updShown = false;
+var APP_V = 'site-sheet-v170', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
