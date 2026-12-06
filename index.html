@@ -372,6 +372,7 @@ function render() {
   try { if (S.preview || S.guest) { previewBar(); document.body.style.paddingTop = '36px'; } else { var pb = document.getElementById('pvbar'); if (pb) pb.remove(); document.body.style.paddingTop = ''; } } catch (e) {}
   if (S.role === 'view') return renderView();
   if (S.role === 'acct') { if (view !== 'rep13') { view = 'rep13'; repDate = repDate || yday(); repData = null; setTimeout(loadProdRep, 30); } return renderProdRep(); }
+  if (view === 'pm') return renderPm();
   if (S.role === 'exec' || view === 'exec') return renderExec();
   if ((S.role === 'store' || S.role === 'maint' || S.role === 'stmgr') || view === 'wh') return renderWh();
   if (S.mgr && view === 'act') return renderAct();
@@ -1895,7 +1896,7 @@ var ex = { d: null, busy: false, open: {}, t: null };
 function exOpen() { view = 'exec'; ex.d = null; render(); }
 function exLoad() {
   if (ex.busy || !navigator.onLine) return; ex.busy = true;
-  api({ action: 'execview', code: S.code }).then(function (r) { ex.busy = false; ex.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; if (view === 'exec' || S.role === 'exec') renderExec(); else if (S.role === 'stmgr' && !ex.wsf) renderWh(); }).catch(function () { ex.busy = false; });
+  api({ action: 'execview', code: S.code }).then(function (r) { ex.busy = false; ex.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; var typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName); if (typing) return; if (view === 'exec' || S.role === 'exec') renderExec(); else if (S.role === 'stmgr' && !ex.wsf) renderWh(); }).catch(function () { ex.busy = false; });
 }
 function exBrk(id, truck) {
   noteEd('🛠 العطل في العربية ' + (truck || '') + ' (إيه اللي حصل؟ مكانها فين؟)', '', function (v) {
@@ -1936,6 +1937,53 @@ function wsOut(id, n) {
   if (!confirm(n + ' خرجت من الورشة دلوقتي؟')) return;
   api({ action: 'wsout', code: S.code, id: id }).then(function (x) { if (!x || !x.ok) return toast('❌ ' + ((x && x.error) || 'مشكلة')); ex.d = x; toast('✅ ' + n + ' خرجت من الورشة'); renderExecAny(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
 }
+// 🏗 نقل المضخات
+var pmS = { d: null, from: '', to: '', open: {}, by: 'pump' };
+function pmOpen() { view = 'pm'; var t = today(); pmS.to = pmS.to || t; pmS.from = pmS.from || t.slice(0, 8) + '01'; pmS.d = null; render(); pmLoad(); }
+function pmLoad() { pmS.d = null; renderPm(); api({ action: 'execpm', code: S.code, from: pmS.from, to: pmS.to }).then(function (r) { pmS.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; if (view === 'pm') renderPm(); }).catch(function () { pmS.d = { err: 'مشكلة في النت' }; renderPm(); }); }
+function renderPm() {
+  var d = pmS.d, h = '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=\'home\';render()">◀ رجوع</button></div>' +
+    '<div class="card"><h3 style="margin-top:0">🏗 نقل المضخات</h3><div class="g2" style="gap:6px"><label class="muted" style="font-size:12px">من<input type="date" value="' + pmS.from + '" onchange="pmS.from=this.value;pmLoad()"></label><label class="muted" style="font-size:12px">لـ<input type="date" value="' + pmS.to + '" onchange="pmS.to=this.value;pmLoad()"></label></div>' +
+    '<p class="muted" style="font-size:12px;margin:6px 0 0"><b>وقت النقل</b> = من الساعة اللي الفني كتبها لبداية النقل لحد ما خلص. <b>الوقفة</b> = من آخر عربية خلصت قبل النقل لحد أول عربية بدأت بعده (الوقت اللي الموقع فضل من غير صب).</p></div>';
+  if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted">⏳</p>'; return; }
+  if (d.err) { document.getElementById('app').innerHTML = h + '<p class="center" style="color:#c0392b">⚠️ ' + esc(d.err) + '</p>'; return; }
+  var col = function (m) { return m === null ? '#7f8c8d' : m > 60 ? '#c0392b' : m > 40 ? '#b9770e' : '#1e7b3c'; };
+  h += '<div class="card" style="text-align:center"><div class="g2"><div><div class="muted">عدد النقلات</div><b style="font-size:22px">' + d.n + '</b></div><div><div class="muted">متوسط النقلة</div><b style="font-size:22px;color:' + col(d.avg) + '">' + fmtMin(d.avg) + '</b></div></div></div>';
+  var by = pmS.by, G = by === 'op' ? (d.ops || []) : d.pumps;
+  h += '<div class="g2" style="padding:0 10px 6px;gap:6px">' + [['pump', '🏗 حسب المضخة'], ['op', '👷 حسب المشغل']].map(function (t) { return '<button class="btn ' + (by === t[0] ? '' : 'l') + '" onclick="pmS.by=\'' + t[0] + '\';pmS.open={};renderPm()">' + t[1] + '</button>'; }).join('') + '</div>';
+  h += '<div class="card" style="padding:8px"><h3 style="margin:2px 4px 6px">' + (by === 'op' ? 'كل مشغل' : 'كل مضخة') + '</h3><table style="width:100%;border-collapse:collapse;font-size:14px;text-align:center"><tr class="muted" style="font-size:12px"><td style="text-align:right">' + (by === 'op' ? 'المشغل' : 'المضخة') + '</td><td>نقلات</td><td>متوسط النقل</td><td>أقل / أكتر</td><td>متوسط الوقفة</td></tr>' +
+    (G.map(function (p) { return '<tr style="border-top:1px solid #eef1f4;cursor:pointer" onclick="pmS.open[\'' + esc(p.pump) + '\']=!pmS.open[\'' + esc(p.pump) + '\'];renderPm()"><td style="text-align:right;padding:6px 2px"><b>' + esc(p.pump) + '</b></td><td>' + p.n + '</td><td style="color:' + col(p.avg) + ';font-weight:bold">' + fmtMin(p.avg) + '</td><td class="muted">' + (p.min === null ? '—' : p.min + ' / ' + p.max) + '</td><td>' + fmtMin(p.gap) + '</td></tr>' +
+      (p.noTime ? '<tr><td colspan="5" class="muted" style="font-size:11px;text-align:right">⚠️ ' + p.noTime + ' نقلة من غير وقت مكتوب</td></tr>' : ''); }).join('') || '<tr><td colspan="5" class="muted">مفيش نقلات في الفترة دي</td></tr>') + '</table></div>';
+  var sel = Object.keys(pmS.open).filter(function (k) { return pmS.open[k]; }), L = d.moves.filter(function (m) { return !sel.length || pmS.open[by === 'op' ? m.op : m.pump]; });
+  h += '<div class="card" style="padding:8px"><h3 style="margin:2px 4px 6px">النقلات' + (sel.length ? ' — ' + sel.map(esc).join('، ') : '') + ' (' + L.length + ')</h3>' + L.slice(0, 300).map(function (m) {
+    return '<div style="padding:6px 2px;border-bottom:1px solid #eef1f4"><div style="display:flex;justify-content:space-between"><span><b>' + esc(m.pump) + '</b> · ' + esc(m.op || '؟') + ' · ' + esc(m.client) + (m.toEl ? ' ← ' + esc(m.toEl) : '') + '</span><b style="color:' + col(m.dur) + '">' + (m.dur === null ? 'من غير وقت' : m.dur + ' د') + '</b></div>' +
+      '<div class="muted" style="font-size:12px">' + esc(m.date.slice(5)) + ' · ' + esc(m.from || '؟') + ' ← ' + esc(m.to || '؟') + (m.gap !== null ? ' · الوقفة ' + fmtMin(m.gap) : '') + (m.cause ? ' · ' + esc(m.cause) : '') + ' · ' + esc(m.tech) + '</div></div>';
+  }).join('') + '</div>';
+  document.getElementById('app').innerHTML = h;
+}
+// 📋 قوايم الأسطول عند مشرف التنفيذ: العربيات بسواقها، السواقين، المضخات، المشغلين
+var fl = { open: 0, d: null, tab: 'truck' };
+function flToggle() { fl.open = !fl.open; if (fl.open && !fl.d) flCall({}); renderExec(); }
+function flCall(b, msg) { b.action = 'execlist'; b.code = S.code; api(b).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); fl.d = r; if (S.lists) { S.lists.trucks = r.trucks; S.lists.drivers = r.drivers; S.lists.pumps = r.pumps; S.lists.operators = r.operators; } if (msg) toast(msg); renderExec(); }).catch(function () { toast('⚠️ مشكلة في النت'); }); }
+function flAdd() {
+  var k = fl.tab, v = (document.getElementById('flV').value || '').trim(), dr = k === 'truck' ? (document.getElementById('flD').value || '').trim() : '';
+  if (!v) return toast('اكتب ' + ({ truck: 'رقم العربية', driver: 'اسم السواق', pump: 'رقم المضخة', operator: 'اسم المشغل' })[k]);
+  flCall({ op: 'listadd', kind: k, value: v, driver: dr }, '✅ اتحفظ');
+}
+function flDel(k, v) { if (confirm('تشيل ' + v + ' من القايمة؟')) flCall({ op: 'listdel', kind: k, value: v }, '🗑 اتشال'); }
+function flHtml() {
+  var h = '<div class="card" style="padding:8px"><div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="flToggle()"><h3 style="margin:2px 4px">📋 العربيات والسواقين والمضخات</h3><span class="muted">' + (fl.open ? '▲' : '▼') + '</span></div>';
+  if (!fl.open) return h + '</div>';
+  if (!fl.d) return h + '<p class="muted center">⏳</p></div>';
+  var d = fl.d, T = [['truck', '🚚 العربيات', d.trucks.length], ['driver', '🧑 السواقين', d.drivers.length], ['pump', '🏗 المضخات', d.pumps.length], ['operator', '👷 المشغلين', d.operators.length]];
+  h += '<div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0">' + T.map(function (t) { return '<button class="btn ' + (fl.tab === t[0] ? '' : 'l') + ' mini" style="width:auto;padding:4px 10px" onclick="fl.tab=\'' + t[0] + '\';renderExec()">' + t[1] + ' (' + t[2] + ')</button>'; }).join('') + '</div>';
+  var k = fl.tab, L = k === 'truck' ? d.trucks : k === 'driver' ? d.drivers : k === 'pump' ? d.pumps : d.operators;
+  h += '<div style="background:#f6f8fa;border-radius:10px;padding:8px;margin-bottom:6px">' + (k === 'truck' ? '<div class="g2" style="gap:6px"><input id="flV" placeholder="رقم العربية (T130)"><input id="flD" list="flDL" placeholder="السواق"></div><datalist id="flDL">' + d.drivers.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist><p class="muted" style="font-size:11px;margin:4px 0 0">لو العربية موجودة واكتبت سواق، بيتغير سواقها.</p>'
+    : '<input id="flV" placeholder="' + ({ driver: 'اسم السواق', pump: 'رقم المضخة', operator: 'اسم المشغل' })[k] + '">') + '<button class="btn g" style="margin-top:6px" onclick="flAdd()">➕ ' + (k === 'truck' ? 'إضافة / تغيير السواق' : 'إضافة') + '</button></div>';
+  h += L.map(function (x) { var v = k === 'truck' ? x.t : x; return '<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 2px;border-bottom:1px solid #eef1f4"><span><b>' + esc(v) + '</b>' + (k === 'truck' ? ' <span class="muted">' + esc(x.d || 'بدون سواق') + '</span>' : '') + '</span>' +
+    (S.guest ? '' : '<button class="mini del" data-v="' + esc(v) + '" onclick="flDel(\'' + k + '\',this.dataset.v)">🗑</button>') + '</div>'; }).join('') || '<p class="muted">القايمة فاضية</p>';
+  return h + '</div>';
+}
 function renderExec() {
   if (!ex.d && !ex.busy) setTimeout(exLoad, 20);
   clearTimeout(ex.t); ex.t = setTimeout(function () { if (S.role === 'exec' || view === 'exec') { exLoad(); } }, 60000);
@@ -1950,7 +1998,7 @@ function renderExec() {
   h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🚚 العربيات لحد ' + esc(d.at) + '</h3><button class="btn l mini" style="width:auto" onclick="exLoad();toast(\'⏳ بيحدّث…\')">🔄</button></div>' +
     '<div class="g3" style="text-align:center;margin-top:8px"><div><div class="muted">العربيات</div><b style="font-size:22px">' + d.n + '</b></div><div><div class="muted">الكمية</div><b style="font-size:22px">' + d.total + '</b> م³</div><div><div class="muted">متأخرة دلوقتي</div><b style="font-size:22px;color:' + (late.length ? '#c0392b' : '#1e7b3c') + '">' + late.length + '</b></div></div>' +
     '<p class="muted" style="font-size:11px;margin:6px 0 0">متأخرة = في الطريق أكتر من ' + d.late.transit + ' د' + ((d.far || []).length ? ' (' + d.far.map(esc).join('، ') + ' د)' : '') + ' · مستنية في الموقع أكتر من ' + d.late.wait + ' د · أكتر من ' + d.late.total + ' د من الخروج. بيتحدّث كل دقيقة.</p></div>';
-  h += fleetHtml(d.fleet, true);
+  h += fleetHtml(d.fleet, true) + flHtml();
   if (late.length) h += '<div class="card" style="border:2px solid #c0392b;padding:8px"><h3 style="margin:0 4px 4px;color:#c0392b">⏰ متأخرة دلوقتي (' + late.length + ')</h3>' + late.map(function (x) { return trow(x, true); }).join('') + '</div>';
   if ((d.brk || []).length) h += '<div class="card" style="padding:8px"><h3 style="margin:0 4px 4px">🛠 أعطال النهارده</h3>' + d.brk.map(function (b) { return '<div style="padding:5px 2px;border-bottom:1px solid #eef1f4"><b>' + esc(b.truck) + '</b> <span class="muted">' + esc(b.time) + (b.client ? ' · ' + esc(b.client) : '') + ' · ' + esc(b.by) + '</span><br>' + esc(b.note) + '</div>'; }).join('') + '</div>';
   h += '<div style="padding:0 10px 8px"><button class="btn y" onclick="exBrk(\'\',\'\')">🛠 تسجيل عطل لعربية</button></div>';
@@ -1985,7 +2033,7 @@ function renderWh() {
   var h = '';
   if (!isWhRole) h += '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=\'home\';whF=null;render()">◀ رجوع</button></div>';
   if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted" style="padding:30px">⏳ بيحمّل المخزن…</p>'; return; }
-  if (S.role === 'stmgr') h += '<div class="g2" style="padding:8px 10px 0"><button class="btn" style="background:#1f4e78" onclick="exOpen()">🚚 متابعة العربيات لحظي</button><button class="btn l" onclick="stuOpen()">👷 مشرفين التنفيذ</button></div>' + (stu ? stuHtml() : '') + (ex.d && ex.d.fleet ? fleetHtml(ex.d.fleet, true) : '<p class="muted center" style="font-size:12px">⏳ الأسطول…</p>');
+  if (S.role === 'stmgr') h += '<div class="g2" style="padding:8px 10px 0"><button class="btn" style="background:#1f4e78" onclick="exOpen()">🚚 متابعة العربيات لحظي</button><button class="btn l" onclick="stuOpen()">👷 مشرفين التنفيذ</button><button class="btn l" style="grid-column:1/-1" onclick="pmOpen()">🏗 نقل المضخات (وقت كل مضخة)</button></div>' + (stu ? stuHtml() : '') + (ex.d && ex.d.fleet ? fleetHtml(ex.d.fleet, true) : '<p class="muted center" style="font-size:12px">⏳ الأسطول…</p>');
   if (S.role === 'stmgr') { if (!ex.d && !ex.busy) setTimeout(exLoad, 50); clearTimeout(ex.t2); ex.t2 = setTimeout(function () { if (S.role === 'stmgr' && view !== 'exec') exLoad(); }, 60000); }
   var tabs = []; if (d.canRaw && S.role !== 'maint') tabs.push(['raw', '🏗 الخامات'], ['cons', '📊 الاستهلاك']); if (d.canParts) tabs.push(['parts', '🔧 قطع الغيار']);
   if (!whTab || !tabs.some(function (t) { return t[0] === whTab; })) whTab = tabs[0] ? tabs[0][0] : '';
@@ -2598,9 +2646,9 @@ function renderSup() {
       document.getElementById('app').innerHTML = body + mgrNav();
       return;
     }
-    h = dashCard() + sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn + '<div style="height:6px"></div><button class="btn l" style="width:100%" onclick="exOpen()">🚛 العربيات والمضخات والورشة</button>');
+    h = dashCard() + sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn + '<div style="height:6px"></div><div class="g2" style="gap:6px"><button class="btn l" onclick="exOpen()">🚛 العربيات والورشة</button><button class="btn l" onclick="pmOpen()">🏗 نقل المضخات</button></div>');
   } else {
-    h = '<div style="padding:10px 10px 0">' + swBtn + '<div style="height:6px"></div><button class="btn l" style="width:100%" onclick="exOpen()">🚛 العربيات والمضخات والورشة</button></div>' + '<div class="card" style="padding:8px 12px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">🧱 مكعبات اتاخدت النهارده</div>' + cubeTakenHtml() + '</div>' +
+    h = '<div style="padding:10px 10px 0">' + swBtn + '<div style="height:6px"></div><div class="g2" style="gap:6px"><button class="btn l" onclick="exOpen()">🚛 العربيات والورشة</button><button class="btn l" onclick="pmOpen()">🏗 نقل المضخات</button></div></div>' + '<div class="card" style="padding:8px 12px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">🧱 مكعبات اتاخدت النهارده</div>' + cubeTakenHtml() + '</div>' +
       '<div style="padding:10px" class="g2"><button class="btn g big" onclick="newDispatch()">🚚 خروج عربية جديدة</button><button class="btn big" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div>' +
       '<div style="padding:0 10px" class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '</div>' + siloCards(true);
   }
@@ -3313,7 +3361,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v173', updShown = false;
+var APP_V = 'site-sheet-v176', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
