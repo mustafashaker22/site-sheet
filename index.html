@@ -2919,6 +2919,10 @@ function saveDispatch() { if (gNo()) return;
     var nearD = (S.dispToday || []).concat(S.disp || []).filter(function (x) { if (x.id === f.id || x.cancelled || x.status === 'ملغية' || String(x.truck || '').replace(/\s/g, '').toUpperCase() !== tn || !x.exit || fe === null || absM(x) === null) return false; var df = fe - absM(x); return df > 15 && df <= 90; })[0];
     if (nearD && !confirm('⚠️ العربية ' + f.truck + ' خارجة ' + nearD.exit + ' لـ «' + (nearD.client || '') + '» من أقل من ساعة ونص.\n\nلو دي باقي نفس الحمولة راحت موقع تاني: متعملش بون جديد — الفني يسجّل «↩ الباقي لعميل تاني» وانت توافق، والخروج يتقسم لوحده.\n\nدي حمولة جديدة فعلاً (رجعت المحطة واتعبّت)؟')) return;
   }
+  // أول عربية لعميل بخلطة مالهاش QC-F-25 النهارده: نفس الخلطة الشغالة ولا هتعدّل المية والإضافة؟ وبتنزل باسم العميل في الخلطات
+  if (!f.cancelled && !f.mixAsked && !S.disp.some(function (x) { return x.id === f.id; }) && !((S.dispDay && S.dispDay.items) || []).some(function (x) { return x.id === f.id; }) && (f.date || today()) === today()) {
+    var need = mixAsk(f); if (need) return;
+  }
   if (f.client) { S.modeMem = S.modeMem || {}; S.modeMem[f.client + '|' + (f.site || '')] = { notech: !!f.notech, method: f.method, pump: f.pump }; }
   f.synced = false;
   var i = S.disp.map(function (x) { return x.id; }).indexOf(f.id);
@@ -2926,6 +2930,56 @@ function saveDispatch() { if (gNo()) return;
   S.disp = S.disp.filter(function (d) { return Date.now() - d.ts < 3 * 86400000 || !d.synced; });
   save(); supForm = null; render(); syncAll(true);
   toast(navigator.onLine ? '✅ اتبعتت' : '📴 اتحفظت — هتتبعت أول ما النت يرجع');
+}
+/** QC-F-25 الشغال دلوقتي لنفس الخلطة (آخر سطر + آخر تعديل عليه) */
+function mixRunning(mix) {
+  var all = (S.prod || []).concat((S.prodToday || []).filter(function (o) { return !(S.prod || []).some(function (x) { return x.id === o.id; }); }));
+  var td = all.filter(function (o) { return o.date === today() && String(o.mix) === String(mix); });
+  var pool = td.length ? td : all.filter(function (o) { return String(o.mix) === String(mix); });
+  if (!pool.length) return null;
+  pool.sort(function (a, b) { return String(a.date + ' ' + a.time) < String(b.date + ' ' + b.time) ? -1 : 1; });
+  var last = pool[pool.length - 1], base = +last.adj ? (all.filter(function (o) { return o.id === last.parent; })[0] || last) : last;
+  var r = JSON.parse(JSON.stringify(base)); r.water = last.water; r.admix = last.admix; if (last.admix_type) r.admix_type = last.admix_type; r.fromClient = last.client; r.fromTime = last.time; r.today = !!td.length;
+  return r;
+}
+function mixAsk(f) {
+  if (!f.mixFetched && navigator.onLine) {   // نجيب QC-F-25 النهارده من السيرفر الأول (كل المشرفين)
+    f.mixFetched = 1; toast('⏳ بيشوف الخلطات…');
+    api({ action: 'prod', code: S.code, items: [] }).then(function (r) { if (r && r.ok) { S.prodToday = r.today || []; if (r.mixes) S.mixes = r.mixes; if (r.admTypes) S.admTypes = r.admTypes; } saveDispatch(); }).catch(function () { saveDispatch(); });
+    return true;
+  }
+  var all = (S.prod || []).concat(S.prodToday || []);
+  if (all.some(function (o) { return o.date === today() && o.client === f.client && String(o.mix) === String(f.grade); })) return false;   // العميل ده عنده QC-F-25 بالخلطة دي النهارده
+  var run = mixRunning(f.grade); if (!run) return false;   // مفيش خلطة نقلد منها — يكمّل عادي
+  var old = document.getElementById('mixAsk'); if (old) old.remove();
+  var d = document.createElement('div'); d.id = 'mixAsk';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center;padding:14px';
+  d.innerHTML = '<div style="background:#fff;border-radius:14px;padding:16px;max-width:420px;width:100%;max-height:90vh;overflow:auto">' +
+    '<h3 style="margin:0 0 6px">🧪 خلطة «' + esc(f.client) + '»</h3><p class="muted" style="margin:0 0 10px">أول عربية ليه النهارده بـ ' + esc(mixLab(f.grade)) + '. هتشتغل نفس الخلطة الشغالة ولا هتعدّل؟</p>' +
+    '<div style="background:#f4f7fb;border-radius:10px;padding:8px 10px;font-size:14px;margin-bottom:10px">الشغالة' + (run.today ? '' : ' (آخر مرة)') + ': <b>' + esc(run.fromClient || '') + '</b> ' + esc(run.fromTime || '') + '<br>مية <b>' + esc(run.water) + '</b> · إضافة <b>' + esc(run.admix_type || '') + ' ' + esc(run.admix) + '</b> · أسمنت ' + esc(run.cement_type || '') + ' ' + esc(run.cement || '') + '</div>' +
+    '<button class="btn g" id="maSame" style="margin-bottom:8px">✅ نفس الخلطة</button>' +
+    '<div id="maEd" style="display:none;border:2px solid #f0ad4e;border-radius:10px;padding:8px;margin-bottom:8px"><div class="g2"><div><label>المية (لتر/م³)</label><input id="maW" type="number" inputmode="decimal" value="' + esc(run.water) + '"></div><div><label>الإضافة (كجم/م³)</label><input id="maA" type="number" inputmode="decimal" step="0.1" value="' + esc(run.admix) + '"></div></div>' +
+    '<label>نوع الإضافة</label><select id="maT">' + admTypeOpts(run.admix_type || '') + '</select><button class="btn g" id="maSave" style="margin-top:8px">💾 احفظ الخلطة وكمّل الخروج</button></div>' +
+    '<button class="btn y" id="maEdit" style="margin-bottom:8px">✏️ هعدّل المية أو الإضافة</button><button class="btn l" id="maNo">رجوع</button></div>';
+  document.body.appendChild(d);
+  function done(w, a, t) {
+    var r = JSON.parse(JSON.stringify(run));
+    ['synced', 'row', 'parent', 'fromClient', 'fromTime', 'today', 'badT'].forEach(function (k) { delete r[k]; });
+    r.id = uid(); r.ts = Date.now(); r.date = today(); r.time = f.exit || nowHM(); r.adj = 0; r.client = f.client; r.site = f.site || ''; r.mix = String(f.grade);
+    r.water = w; r.admix = a; r.admix_type = t; r.s_station = ''; r.s_site = ''; r.note = (w === run.water && a === run.admix && t === (run.admix_type || '')) ? 'نفس خلطة ' + (run.fromClient || '') : 'معدّلة من خلطة ' + (run.fromClient || '');
+    ['water', 'admix'].forEach(function (k) { if (r[k] !== '' && r[k] != null && !isNaN(Number(r[k]))) r[k] = Number(r[k]); });
+    r.synced = false; S.prod = S.prod || []; S.prod.push(r); save(); syncProd(false);
+    d.remove(); f.mixAsked = 1; toast('🧪 الخلطة نزلت باسم ' + f.client + ' في QC-F-25'); saveDispatch();
+  }
+  d.querySelector('#maSame').onclick = function () { done(run.water, run.admix, run.admix_type || ''); };
+  d.querySelector('#maEdit').onclick = function () { d.querySelector('#maEd').style.display = 'block'; this.style.display = 'none'; d.querySelector('#maSame').style.display = 'none'; };
+  d.querySelector('#maSave').onclick = function () {
+    var w = d.querySelector('#maW').value, a = d.querySelector('#maA').value, t = d.querySelector('#maT').value;
+    if (w === '' || isNaN(+w)) return toast('اكتب المية'); if (a !== '' && !t) return toast('اختار نوع الإضافة');
+    done(+w, a === '' ? '' : +a, t);
+  };
+  d.querySelector('#maNo').onclick = function () { d.remove(); };
+  return true;
 }
 function markBroken() {
   noteEd('إيه اللي حصل؟ (عطل / غرزت / مكانها فين)', '', function (n) {
@@ -3064,7 +3118,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v154', updShown = false;
+var APP_V = 'site-sheet-v155', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
