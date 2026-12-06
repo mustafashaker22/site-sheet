@@ -205,7 +205,7 @@ function purgeBefore(t) {
 var syncing = false;
 function syncAll(force) {
   setNet();
-  if (syncing || !navigator.onLine || !S.api || !S.code || S.role === 'view' || (S.role === 'store' || S.role === 'maint' || S.role === 'stmgr')) return;
+  if (syncing || !navigator.onLine || !S.api || !S.code || S.role === 'view' || S.role === 'acct' || (S.role === 'store' || S.role === 'maint' || S.role === 'stmgr')) return;
   if (S.role === 'sup') { if ((S.prod || []).some(function (d) { return !d.synced; }) || force) syncProd(false); if ((S.siloQ || []).some(function (d) { return !d.synced; })) syncSilo(false); return syncDispatch(force); }
   var ids = S.order.filter(function (id) {
     var r = S.reports[id]; if (!r || r.closedSynced) return false;
@@ -324,8 +324,8 @@ function touch() { if (!cur) return; cur.updatedAt = Date.now(); save(); setNet(
 
 // ===================== الشاشات =====================
 function render() {
-  if (S.role !== 'sup' && S.role !== 'view' && !(S.role === 'store' || S.role === 'maint' || S.role === 'stmgr') && view === 'home') try { autoClean(12); } catch (e) {}
-  document.getElementById('who').textContent = S.name ? (S.mgr ? '👔 المدير: ' : S.role === 'sup' ? 'المشرف: ' : S.role === 'view' ? '🏢 ' : S.role === 'store' ? '📦 أمين المخزن: ' : S.role === 'maint' ? '🔧 مدير الصيانة: ' : S.role === 'stmgr' ? '🏭 مدير المحطة: ' : 'الفني: ') + S.name : '';
+  if (S.role !== 'sup' && S.role !== 'view' && S.role !== 'acct' && !(S.role === 'store' || S.role === 'maint' || S.role === 'stmgr') && view === 'home') try { autoClean(12); } catch (e) {}
+  document.getElementById('who').textContent = S.name ? (S.mgr ? '👔 المدير: ' : S.role === 'sup' ? 'المشرف: ' : S.role === 'view' ? '🏢 ' : S.role === 'acct' ? '🧾 المحاسب: ' : S.role === 'store' ? '📦 أمين المخزن: ' : S.role === 'maint' ? '🔧 مدير الصيانة: ' : S.role === 'stmgr' ? '🏭 مدير المحطة: ' : 'الفني: ') + S.name : '';
   setNet();
   if (!S.api) return renderNoApi();
   if (!S.code) return renderLogin();
@@ -335,6 +335,7 @@ function render() {
   }
   try { if (S.preview || S.guest) { previewBar(); document.body.style.paddingTop = '36px'; } else { var pb = document.getElementById('pvbar'); if (pb) pb.remove(); document.body.style.paddingTop = ''; } } catch (e) {}
   if (S.role === 'view') return renderView();
+  if (S.role === 'acct') { if (view !== 'rep13') { view = 'rep13'; repDate = repDate || yday(); repData = null; setTimeout(loadProdRep, 30); } return renderProdRep(); }
   if ((S.role === 'store' || S.role === 'maint' || S.role === 'stmgr') || view === 'wh') return renderWh();
   if (S.mgr && view === 'act') return renderAct();
   if (S.mgr && view === 'mdisp') return renderMDisp();
@@ -371,7 +372,7 @@ function login() {
   toast('⏳ بيتأكد…');
   api({ action: 'login', code: c }).then(function (r) {
     if (!r.ok) return toast('❌ ' + (r.error || 'الكود غلط'));
-    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; S.guest = !!r.guest; if (r.shiftInfo) S.shiftInfo = r.shiftInfo; if (r.curSilo !== undefined) S.curSilo = r.curSilo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); if (S.role !== 'view' && !(S.role === 'store' || S.role === 'maint' || S.role === 'stmgr')) { syncAll(true); if (!S.guest) restoreMine(true); }
+    S.code = c; S.name = r.name; S.role = r.role || 'tech'; S.mgr = !!r.mgr; S.guest = !!r.guest; if (r.shiftInfo) S.shiftInfo = r.shiftInfo; if (r.curSilo !== undefined) S.curSilo = r.curSilo; S.clients = r.clients || []; S.sites = r.sites || {}; if (r.lists) S.lists = r.lists; if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; if (r.mixes) S.mixes = r.mixes; if (r.siloWarn) S.siloWarn = r.siloWarn; save(); render(); if (S.role !== 'view' && S.role !== 'acct' && !(S.role === 'store' || S.role === 'maint' || S.role === 'stmgr')) { syncAll(true); if (!S.guest) restoreMine(true); }
   }).catch(function () { toast('❌ مقدرتش أوصل للسيرفر'); });
 }
 /** عربية جديدة خرجت للفني: صوت/اهتزاز + إشعار على الموبايل */
@@ -1490,21 +1491,41 @@ function renderProdRep() {
   var h = '<div class="card"><h3>📊 الإنتاجية والاستهلاك</h3><div class="g2"><div><label>اليوم (من 12 بالليل لـ 12 بالليل)</label><input type="date" value="' + esc(repDate) + '" onchange="repDate=this.value;repData=null;sadmEdit={};renderProdRep();loadProdRep()"></div><div></div></div></div>';
   if (!repData) h += '<p class="center muted">… بيحسب (ممكن ياخد لحد نص دقيقة)</p>';
   else if (repData.err) h += '<p class="center" style="color:#c0392b">⚠️ ' + esc(repData.err) + '</p><div style="padding:0 10px"><button class="btn l" style="width:100%" onclick="repData=null;renderProdRep();loadProdRep()">🔄 جرّب تاني</button></div>';
+  else if (repData.locked) h += '<div class="card" style="text-align:center;padding:24px 14px"><div style="font-size:34px">🕓</div><b>' + esc(repData.why) + '</b><p class="muted">اختار يوم من الأيام المأكدة تحت.</p></div>' + confHtml();
   else {
     var R = repData.rep;
-    h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + ' يوم من الشهر</div>' : '') + '</div></div></div>' +
+    h += '<!--CONF-->';
+    h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + (S.role === 'acct' ? ' يوم مأكد' : ' يوم من الشهر') + '</div>' : '') + '</div></div></div>' +
       '<div class="card"><table style="width:100%;border-collapse:collapse;font-size:.9em"><tr style="background:#eef1f4"><th>العميل</th><th>الموقع</th><th>الخلطة</th><th>م³</th><th>إضافة</th><th>المضخات</th></tr>' +
       R.rows.map(function (g) {
-        return '<tr style="border-bottom:1px solid #eee;cursor:pointer" data-c="' + esc(g.fullClient || g.client) + '" onclick="dlGo(repDate,this.dataset.c)"><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.mix || '') + '</td><td><b>' + g.qty + '</b></td><td>' + esc(g.adm) + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
+        return '<tr style="border-bottom:1px solid #eee;cursor:pointer" data-c="' + esc(g.fullClient || g.client) + '"' + (S.role === 'acct' ? '' : ' onclick="dlGo(repDate,this.dataset.c)"') + '><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.mix || '') + '</td><td><b>' + g.qty + '</b></td><td>' + esc(g.adm) + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
           Object.keys(g.pumps).map(function (p) { return esc(p) + ': ' + g.pumps[p]; }).join('<br>') + '</td></tr>';
       }).join('') + '</table>' + (R.rows.length ? '' : '<p class="center muted">مفيش عربيات اليوم ده</p>') +
-      (R.rows.length ? '<p class="muted" style="margin:6px 0 0">👆 دوس على أي سطر تطلعلك عربياته بمواعيدها وتعدّل.</p>' : '') +
-      (R.hasUnknown ? '<p class="muted">؟ = عربيات مش مربوطة بسايت شيت، فمش معروف اتصبت بأنهي مضخة.</p>' : '') + '</div>' + sadmHtml(R) +
+      (R.rows.length && S.role !== 'acct' ? '<p class="muted" style="margin:6px 0 0">👆 دوس على أي سطر تطلعلك عربياته بمواعيدها وتعدّل.</p>' : '') +
+      (R.hasUnknown ? '<p class="muted">؟ = عربيات مش مربوطة بسايت شيت، فمش معروف اتصبت بأنهي مضخة.</p>' : '') + '</div>' + (S.role === 'acct' ? '' : sadmHtml(R)) +
       (repData.url ? '<div style="padding:0 10px"><a class="btn g big" style="display:block;text-align:center;text-decoration:none;padding:12px" target="_blank" href="' + esc(repData.url) + '">🖨 طباعة التقرير (F-01-13)</a></div>' : '') +
-      '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('prodrep', repDate, 'Excel التقرير') + xlsxBtn('day', repDate, 'كل تقارير اليوم') + '</div>';
+      '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('prodrep', repDate, 'Excel التقرير') + (S.role === 'acct' ? '<span></span>' : xlsxBtn('day', repDate, 'كل تقارير اليوم')) + '</div>';
   }
-  h += '<div style="padding:10px"><button class="btn l" style="width:100%" onclick="view=\'home\';render()">رجوع</button></div>';
+  if (repData && !repData.err) h = h.replace('<!--CONF-->', confHtml());
+  h += S.role === 'acct' ? '<div style="padding:10px" class="g2"><button class="btn l" onclick="repData=null;renderProdRep();loadProdRep()">🔄 تحديث</button><button class="btn l" onclick="logout()">خروج</button></div>'
+    : '<div style="padding:10px"><button class="btn l" style="width:100%" onclick="view=\'home\';render()">رجوع</button></div>';
   document.getElementById('app').innerHTML = h;
+}
+/** تأكيد إنتاجية اليوم: المشرف بيأكد ← تظهر للمحاسب */
+function confHtml() {
+  var c = repData.conf, okd = repData.okDays;
+  if (S.role === 'acct') return (okd && okd.length ? '<div class="card"><b>✅ الأيام المأكدة في الشهر</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' + okd.map(function (x) { return '<button class="btn ' + (x.date === repDate ? 'g' : 'l') + ' mini" onclick="repDate=\'' + x.date + '\';repData=null;renderProdRep();loadProdRep()">' + x.date.slice(8) + '/' + x.date.slice(5, 7) + ' · ' + x.total + ' م³</button>'; }).join('') + '</div></div>' : '') +
+    (c ? '<div class="card" style="background:#eaf6ee"><b>✅ مأكدة من ' + esc(c.by) + '</b> <span class="muted">' + esc(c.at) + '</span></div>' : '');
+  if (S.guest) return c ? '<div class="card" style="background:#eaf6ee">✅ مأكدة من ' + esc(c.by) + ' — ' + esc(c.at) + '</div>' : '';
+  if (!c) return '<div class="card" style="border:2px solid #27ae60"><b>🧾 تأكيد الإنتاجية للمحاسب</b><p class="muted" style="margin:4px 0 8px">بعد ما تراجع إنتاجية اليوم ده وتتأكد إنها خلصت ومظبوطة، أكدها عشان تظهر للمحاسب.</p><button class="btn g" onclick="prodOk(true)">✅ تأكيد إنتاجية يوم ' + esc(repDate) + '</button></div>';
+  if (c.changed) return '<div class="card" style="border:2px solid #e67e22;background:#fff6e5"><b>⚠️ الإنتاجية اتعدلت بعد التأكيد</b><p class="muted" style="margin:4px 0 8px">اتأكدت ' + c.total + ' م³ (' + esc(c.by) + ' ' + esc(c.at) + ') ودلوقتي ' + c.nowTotal + ' م³ — المحاسب مش شايفها لحد ما تتأكد تاني.</p><button class="btn g" onclick="prodOk(true)">✅ أكدها تاني</button></div>';
+  return '<div class="card" style="background:#eaf6ee"><b>✅ مأكدة للمحاسب</b> — ' + esc(c.by) + ' <span class="muted">' + esc(c.at) + '</span>' + ((S.mgr || c.by === S.name) ? ' <button class="btn l mini" onclick="prodOk(false)">↩ إلغاء التأكيد</button>' : '') + '</div>';
+}
+function prodOk(on) {
+  if (gNo()) return;
+  if (on && !confirm('تأكيد إنتاجية يوم ' + repDate + '؟\n\nبعد التأكيد هتظهر للمحاسب. لو حد عدّل فيها بعد كده، التأكيد هيبطل لحد ما تأكدها تاني.')) return;
+  if (!navigator.onLine) return toast('محتاج نت');
+  api({ action: 'prodok', code: S.code, date: repDate, on: on }).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); repData = r; toast(on ? '✅ اتأكدت — المحاسب يقدر يشوفها' : '↩ اتلغى التأكيد'); renderProdRep(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
 }
 // ===================== تصدير Excel =====================
 function xlsxBtn(kind, a, lab) { return '<button class="btn l" style="background:#e8f5e9" onclick="dlXlsx(\'' + kind + '\',\'' + esc(String(a || '')) + '\')">📥 ' + (lab || 'Excel') + '</button>'; }
@@ -1925,14 +1946,14 @@ function renderAdmin() {
     '<button class="btn ' + (admTab === 'lists' ? '' : 'l') + '" onclick="admTab=\'lists\';renderAdmin()">العملاء والعربيات</button></div></div>';
   if (!admD) h += '<p class="center muted">…</p>';
   else if (admTab === 'users') {
-    h += '<div class="card"><h3>➕ مستخدم جديد (فني، مشرف، مدير محطة، صيانة، مخزن، دايركتور، ضيف)</h3><label>الاسم</label><input id="auName" placeholder="الاسم بالكامل">' +
-      '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option><option>أمين مخزن</option><option>مدير صيانة</option><option>مدير محطة</option><option value="دايركتور جودة">🎓 دايركتور جودة (المكعبات والتكسير المعتمدة)</option><option value="ضيف">👀 ضيف (يتفرج على كل حاجة من غير تعديل)</option></select></div>' +
+    h += '<div class="card"><h3>➕ مستخدم جديد (فني، مشرف، مدير محطة، صيانة، مخزن، دايركتور، محاسب، ضيف)</h3><label>الاسم</label><input id="auName" placeholder="الاسم بالكامل">' +
+      '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option><option>أمين مخزن</option><option>مدير صيانة</option><option>مدير محطة</option><option value="دايركتور جودة">🎓 دايركتور جودة (المكعبات والتكسير المعتمدة)</option><option value="ضيف">👀 ضيف (يتفرج على كل حاجة من غير تعديل)</option><option value="محاسب">🧾 محاسب (الإنتاجية المأكدة + Excel)</option></select></div>' +
       '<div><label>الكود (اختياري)</label><input id="auCode" inputmode="numeric" placeholder="سيبه فاضي = يتعمل لوحده"></div></div>' +
       '<div style="height:8px"></div><button class="btn" onclick="admAddUser()">➕ إضافة</button></div>';
-    var grp = { 'مشرف': [], 'فني': [], 'مدير': [], 'عرض': [], 'ضيف': [], 'أمين مخزن': [], 'مدير صيانة': [], 'مدير محطة': [] };
-    admD.users.forEach(function (x) { var rr = String(x.role || ''); (grp[rr] || (/ضيف|تصفح/.test(rr) ? grp['ضيف'] : /دايركت|ديركت|عرض/i.test(rr) ? grp['عرض'] : /أمين|امين/.test(rr) ? grp['أمين مخزن'] : /صيان/.test(rr) ? grp['مدير صيانة'] : /محط/.test(rr) ? grp['مدير محطة'] : /مدير/.test(rr) ? grp['مدير'] : /مشرف/.test(rr) ? grp['مشرف'] : grp['فني'])).push(x); });
-    ['مشرف', 'فني', 'مدير محطة', 'مدير صيانة', 'أمين مخزن', 'عرض', 'ضيف'].forEach(function (g) { if (!grp[g].length && ['مشرف', 'فني'].indexOf(g) < 0) return;
-      h += '<div class="card list" style="padding:0"><h3 style="padding:10px 10px 0">' + (g === 'مشرف' ? '🧑‍💼 المشرفين' : g === 'عرض' ? '🎓 الدايركتور (المكعبات والتكسير)' : g === 'ضيف' ? '👀 ضيوف (تصفح بس)' : g === 'فني' ? '👷 الفنيين' : ({ 'مدير محطة': '🏭 مدير المحطة', 'مدير صيانة': '🔧 الصيانة', 'أمين مخزن': '📦 المخزن' })[g]) + ' (' + grp[g].filter(function (x) { return x.status === 'فعال'; }).length + ' فعال)</h3>' +
+    var grp = { 'مشرف': [], 'فني': [], 'مدير': [], 'عرض': [], 'ضيف': [], 'محاسب': [], 'أمين مخزن': [], 'مدير صيانة': [], 'مدير محطة': [] };
+    admD.users.forEach(function (x) { var rr = String(x.role || ''); (grp[rr] || (/محاسب|حسابات/.test(rr) ? grp['محاسب'] : /ضيف|تصفح/.test(rr) ? grp['ضيف'] : /دايركت|ديركت|عرض/i.test(rr) ? grp['عرض'] : /أمين|امين/.test(rr) ? grp['أمين مخزن'] : /صيان/.test(rr) ? grp['مدير صيانة'] : /محط/.test(rr) ? grp['مدير محطة'] : /مدير/.test(rr) ? grp['مدير'] : /مشرف/.test(rr) ? grp['مشرف'] : grp['فني'])).push(x); });
+    ['مشرف', 'فني', 'مدير محطة', 'مدير صيانة', 'أمين مخزن', 'عرض', 'محاسب', 'ضيف'].forEach(function (g) { if (!grp[g].length && ['مشرف', 'فني'].indexOf(g) < 0) return;
+      h += '<div class="card list" style="padding:0"><h3 style="padding:10px 10px 0">' + (g === 'مشرف' ? '🧑‍💼 المشرفين' : g === 'عرض' ? '🎓 الدايركتور (المكعبات والتكسير)' : g === 'ضيف' ? '👀 ضيوف (تصفح بس)' : g === 'محاسب' ? '🧾 المحاسبين (الإنتاجية المأكدة)' : g === 'فني' ? '👷 الفنيين' : ({ 'مدير محطة': '🏭 مدير المحطة', 'مدير صيانة': '🔧 الصيانة', 'أمين مخزن': '📦 المخزن' })[g]) + ' (' + grp[g].filter(function (x) { return x.status === 'فعال'; }).length + ' فعال)</h3>' +
         grp[g].map(function (x) {
           var off = x.status === 'موقوف', k = esc(x.name);
           return '<div class="it" style="' + (off ? 'opacity:.55' : '') + '"><div><b>' + k + '</b>' + (off ? ' <span style="color:#c0392b">⛔ موقوف</span>' : '') +
@@ -3015,7 +3036,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v148', updShown = false;
+var APP_V = 'site-sheet-v149', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
