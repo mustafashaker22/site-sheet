@@ -1982,6 +1982,7 @@ function mgrEditDisp(i) {
 }
 /* افتح صبة الفني زي ما هو شايفها بالظبط — وتقدر تعدّل وتحفظ */
 function mgrOpenPour(sid) {
+  if (S.guest) return viewPour(sid);   // الضيف: عرض بس
   toast('⏳ …');
   api({ action: 'pour', code: S.code, sid: sid }).then(function (r) {
     if (!r.ok) return toast('❌ ' + (r.error || ''));
