@@ -664,6 +664,16 @@ document.addEventListener('change', function (e) {
     f = confirm('الوقت اللي كتبته ناقص رقم:\n\nموافق = ' + alt + '\nإلغاء = ' + one + '\n\n(المرة الجاية اكتب 4 أرقام، مثلاً ' + dg.slice(0, 2) + '0' + dg.slice(2) + ')') ? alt : one;
   }
   t.value = f;
+  // وقت لسه ماجاش (مثلاً الساعة 12:00 وهو كاتب 12:15): البرنامج هيفهمه إنه من امبارح — نسأله الأول
+  try {
+    var oc = t.getAttribute('onchange') || '', fut = f && ((view === 'rep' && cur && !cur.mgrSid) || (supForm && oc.indexOf("sf('exit'") >= 0 && (!supForm.date || supForm.date === today())));
+    if (fut) {
+      var nw = nowHM(), ah = (hm2m(f) - hm2m(nw) + 1440) % 1440;
+      if (ah > 5 && ah <= 360 && !confirm('⚠️ اتأكد من الوقت!\n\nالساعة دلوقتي ' + nw + ' وإنت كاتب ' + f + ' — الوقت ده لسه ماجاش.\nلو اتسجل كده البرنامج هيعتبره من امبارح.\n\nموافق = سجّله زي ما هو\nإلغاء = ارجع اكتبه تاني')) {
+        t.value = t.defaultValue || ''; e.stopImmediatePropagation(); e.stopPropagation(); setTimeout(function () { try { t.focus(); } catch (x) {} }, 50); return;
+      }
+    }
+  } catch (x) {}
 }, true);
 /* ترتيب العربيات بوقت الوصول (بيعدّي 12 بالليل صح)؛ الأحداث (نقل مضخة/تسليم/…) بتفضل بعد نفس العربية */
 /* نفس العربية متسجلة مرتين بنفس وقت الخروج تقريباً = غالباً اختار رقم غلط من القايمة */
@@ -2933,7 +2943,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v144', updShown = false;
+var APP_V = 'site-sheet-v145', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
