@@ -1718,6 +1718,41 @@ function whProdNowHtml(p) {
     ((p.clients || []).length ? '<div style="margin-top:8px">' + p.clients.map(function (c) { return '<div style="display:flex;justify-content:space-between;padding:4px 2px;border-bottom:1px solid #eef1f4"><span>' + esc(c.client) + '</span><b>' + c.m3 + ' م³</b></div>'; }).join('') + '</div>' : '') +
     '<p class="muted" style="margin:6px 0 0;font-size:12px">محسوب من خروج العربيات من المحطة. دوس 🔄 تحديث عشان تشوف آخر رقم.</p></div>';
 }
+var wc = { from: '', to: '', d: null, busy: false };
+function wcDay(n) { var d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function wcSet(f, t) { wc.from = f; wc.to = t; wcLoad(); }
+function wcLoad() {
+  if (!navigator.onLine) return toast('محتاج نت');
+  if (!wc.to) wc.to = today(); if (!wc.from) wc.from = wc.to.slice(0, 8) + '01';
+  wc.busy = true; wc.d = null; renderWh();
+  api({ action: 'wh', code: S.code, op: 'cons', from: wc.from, to: wc.to }).then(function (r) { wc.busy = false; wc.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; if (r && r.ok) { wc.from = r.from; wc.to = r.to; } renderWh(); })
+    .catch(function () { wc.busy = false; wc.d = { err: 'مشكلة في النت' }; renderWh(); });
+}
+function whConsHtml() {
+  if (!wc.d && !wc.busy) setTimeout(wcLoad, 30);
+  var td = today(), m0 = td.slice(0, 8) + '01';
+  var h = '<div class="card"><h3 style="margin-top:0">📊 استهلاك الخامات</h3><div class="g2"><div><label>من</label><input type="date" value="' + esc(wc.from || m0) + '" max="' + td + '" onchange="wc.from=this.value;wcLoad()"></div><div><label>لحد</label><input type="date" value="' + esc(wc.to || td) + '" max="' + td + '" onchange="wc.to=this.value;wcLoad()"></div></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn l mini" onclick="wcSet(today(),today())">النهارده</button><button class="btn l mini" onclick="wcSet(wcDay(-1),wcDay(-1))">امبارح</button><button class="btn l mini" onclick="wcSet(\'' + m0 + '\',today())">الشهر ده</button><button class="btn l mini" onclick="wcSet(wcDay(-6),today())">آخر 7 أيام</button></div></div>';
+  var d = wc.d;
+  if (!d) return h + '<p class="center muted">⏳ بيحسب…</p>';
+  if (d.err) return h + '<p class="center" style="color:#c0392b">⚠️ ' + esc(d.err) + '</p>';
+  function n(v) { v = +v || 0; return '<span dir="ltr" style="unicode-bidi:isolate;' + (v < 0 ? 'color:#c0392b;font-weight:bold' : '') + '">' + (Math.round(v * 10) / 10).toLocaleString('en') + '</span>'; }
+  function tbl(title, rows, nm, unit, extra) {
+    if (!rows.length) return '<div class="card"><h3 style="margin-top:0">' + title + '</h3><p class="muted" style="margin:0">مفيش حركة في الفترة دي</p></div>';
+    return '<div class="card" style="padding:10px 8px"><h3 style="margin:0 4px 6px">' + title + ' <span class="muted" style="font-size:12px;font-weight:normal">(' + unit + ')</span></h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;text-align:center">' +
+      '<tr style="background:#eef3f9"><th style="padding:5px;text-align:right">الصنف</th><th>أول المدة</th><th>توريد</th><th>استهلاك</th><th>جرد / بداية</th><th>آخر المدة</th></tr>' +
+      rows.map(function (r) { return '<tr style="border-top:1px solid #eef1f4' + (r.end < 0 ? ';background:#fdf2f2' : '') + '"><td style="padding:6px 4px;text-align:right"><b>' + esc(r[nm]) + '</b>' + (extra ? extra(r) : '') + '</td><td>' + n(r.open) + '</td><td>' + n(r.inQ) + '</td><td><b>' + n(r.outQ) + '</b></td><td>' + (r.adj ? n(r.adj) : '—') + '</td><td><b>' + n(r.end) + '</b></td></tr>'; }).join('') + '</table></div></div>';
+  }
+  h += '<div class="card" style="text-align:center"><span class="muted">الخرسانة المنتجة من ' + esc(d.from) + ' لحد ' + esc(d.to) + '</span><div style="font-size:26px;font-weight:bold;color:#1f4e78">' + (d.m3 || 0) + ' م³</div><span class="muted">' + (d.trucks || 0) + ' عربية</span></div>';
+  var neg = [].concat(d.raw || [], d.cement || [], d.admix || []).filter(function (r) { return r.end < 0; });
+  if (neg.length) h += '<div class="alert r">🔴 ' + neg.map(function (r) { return esc(r.mat || r.type); }).join('، ') + ' بالسالب — غالباً فيه توريد متسجلش، أو محتاج بداية مدة / جرد.</div>';
+  var pm = function (r) { return r.perM3 != null && r.outQ ? '<div class="muted" style="font-size:11px">' + r.perM3 + ' كجم/م³</div>' : ''; };
+  h += tbl('🏗 الرمل والسن', d.raw || [], 'mat', 'طن', function (r) { return (r.auto ? '' : '<div class="muted" style="font-size:11px">مش بيتخصم لوحده</div>') + pm(r); });
+  h += tbl('🧱 الأسمنت', d.cement || [], 'type', 'طن', pm);
+  h += tbl('🧴 الإضافات', d.admix || [], 'type', 'كجم', function (r) { return (r.site ? '<div class="muted" style="font-size:11px">منها في الموقع ' + r.site + '</div>' : '') + (r.dens && r.dens !== 1 ? '<div class="muted" style="font-size:11px">آخر المدة ≈ <span dir="ltr" style="unicode-bidi:isolate">' + r.endL + '</span> لتر</div>' : ''); });
+  h += '<p class="muted" style="padding:0 12px;font-size:12px">الاستهلاك محسوب من الخروج: الرمل والسن من الخلطات، والأسمنت من السايلو اللي اشتغلت منه كل عربية، والإضافة من QC-F-25 وإضافات الموقع. آخر المدة = أول المدة + التوريد − الاستهلاك ± الجرد.</p>';
+  return h;
+}
 function renderWh() {
   var d = whD, isWhRole = S.role === 'store' || S.role === 'maint' || S.role === 'stmgr';
   if (d && S.preview && S.preview !== 'stmgr') d = Object.assign({}, d, { boss: false });   // المعاينة بصلاحيات الدور ده
@@ -1725,13 +1760,14 @@ function renderWh() {
   var h = '';
   if (!isWhRole) h += '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=\'home\';whF=null;render()">◀ رجوع</button></div>';
   if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted" style="padding:30px">⏳ بيحمّل المخزن…</p>'; return; }
-  var tabs = []; if (d.canRaw && S.role !== 'maint') tabs.push(['raw', '🏗 الخامات']); if (d.canParts) tabs.push(['parts', '🔧 قطع الغيار']);
+  var tabs = []; if (d.canRaw && S.role !== 'maint') tabs.push(['raw', '🏗 الخامات'], ['cons', '📊 الاستهلاك']); if (d.canParts) tabs.push(['parts', '🔧 قطع الغيار']);
   if (!whTab || !tabs.some(function (t) { return t[0] === whTab; })) whTab = tabs[0] ? tabs[0][0] : '';
-  if (tabs.length > 1) h += '<div class="g2" style="padding:8px 10px 0">' + tabs.map(function (t) { return '<button class="btn ' + (whTab === t[0] ? 'g' : 'l') + '" onclick="whTab=\'' + t[0] + '\';whF=null;renderWh()">' + t[1] + '</button>'; }).join('') + '</div>';
+  if (tabs.length > 1) h += '<div style="padding:8px 10px 0;display:grid;gap:6px;grid-template-columns:repeat(' + tabs.length + ',1fr)">' + tabs.map(function (t) { return '<button class="btn ' + (whTab === t[0] ? 'g' : 'l') + '" onclick="whTab=\'' + t[0] + '\';whF=null;renderWh()">' + t[1] + '</button>'; }).join('') + '</div>';
   if (!whF && d.prodNow && S.role === 'stmgr') h += whProdNowHtml(d.prodNow);
   if (whF) h += whForm();
   else if (whTab === 'raw') h += whRawHtml(d);
   else if (whTab === 'parts') h += whPartsHtml(d);
+  else if (whTab === 'cons') h += whConsHtml();
   else h += '<p class="center muted">مفيش صلاحية على المخزن.</p>';
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="whLoad()">🔄 تحديث</button>' + (isWhRole ? '<button class="btn l" onclick="logout()">خروج</button>' : '<span></span>') + '</div>';
   document.getElementById('app').innerHTML = h;
@@ -2979,7 +3015,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v147', updShown = false;
+var APP_V = 'site-sheet-v148', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
