@@ -178,6 +178,42 @@ function pendWatch() {
   } else if (bar) bar.remove();
 }
 setInterval(pendWatch, 30000); setTimeout(pendWatch, 3000);
+// 📋 صبات خلصت ومااتقفلتش: للفني (صباته بس) ولمشرف الجودة ومشرف التنفيذ
+var ucList = [], ucNotified = {};
+function ucWatch() {
+  if (!S || !S.code) { ucList = []; ucBar(); return; }
+  if (!navigator.onLine || !(S.role === 'tech' || S.role === 'sup' || S.role === 'exec') || S.guest) return;
+  api({ action: 'unclosed', code: S.code }).then(function (r) { if (!r || !r.ok) return; ucList = r.list || []; ucBar();
+    if (S.role === 'tech' && document.hidden && window.Notification && Notification.permission === 'granted' && navigator.serviceWorker) ucList.forEach(function (x) {
+      if (x.paused) return;
+      if (ucNotified[x.sid] && Date.now() - ucNotified[x.sid] < 30 * 60000) return; ucNotified[x.sid] = Date.now();
+      navigator.serviceWorker.ready.then(function (g) { g.showNotification('📋 اقفل صبة ' + x.client, { body: 'آخر عربية خلصت ' + x.lastEnd + ' (من ' + x.ago + ' دقيقة) — لو الصب خلص اقفل السايت شيت', tag: 'uc' + x.sid, renotify: true }); });
+    });
+  }).catch(function () {});
+}
+function ucOpen(sid) { var id = Object.keys(S.reports || {}).filter(function (k) { return String(S.reports[k].sid) === String(sid); })[0]; if (id) openRep(id); else toast('الصبة مش على الموبايل ده — استلمها من «استلام صبة شغالة»'); }
+var UC_WHY = ['عطل المضخة', 'مستني العميل / الموقع مش جاهز', 'عطل في المحطة', 'مطر / جو', 'نقل المضخة لمكان تاني'];
+function ucPause(sid) {
+  var w = prompt('الصبة واقفة ليه؟ اكتب رقم أو السبب:\n' + UC_WHY.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n'), '1'); if (w === null) return;
+  w = String(w).trim(); if (/^[1-9]$/.test(w) && UC_WHY[+w - 1]) w = UC_WHY[+w - 1]; if (!w) return toast('اكتب السبب');
+  api({ action: 'pourpause', code: S.code, sid: sid, why: w }).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); ucList = r.list || []; ucBar(); toast('⏸ اتسجلت واقفة: ' + w); }).catch(function () { toast('⚠️ مشكلة في النت'); });
+}
+function ucResume(sid) { api({ action: 'pourresume', code: S.code, sid: sid }).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); ucList = r.list || []; ucBar(); }).catch(function () {}); }
+function ucBar() {
+  var bar = document.getElementById('ucBar');
+  if (!ucList.length) { if (bar) bar.remove(); return; }
+  var act = ucList.filter(function (x) { return !x.paused; }).length;
+  if (!bar) { bar = document.createElement('div'); bar.id = 'ucBar'; bar.style.cssText = 'background:#fff4e5;border-bottom:2px solid #e67e22;color:#8a4b00;padding:8px 12px;font-size:14px'; var app = document.getElementById('app'); app.parentNode.insertBefore(bar, app); }
+  bar.style.background = act ? '#fff4e5' : '#f2f4f6'; bar.style.borderBottomColor = act ? '#e67e22' : '#bdc3c7';
+  bar.innerHTML = (act ? '<b>📋 ' + (S.role === 'tech' ? 'صبة خلصت ومااتقفلتش — لو الصب خلص اقفلها، ولو واقفة لسبب دوس ⏸:' : 'صبات شكلها خلصت ومااتقفلتش (' + act + '):') + '</b>' : '<b class="muted">⏸ صبات واقفة لسبب:</b>') + ucList.map(function (x) {
+    var who = S.role !== 'tech' ? ' · الفني: ' + esc(x.owner) : '';
+    if (x.paused) return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;color:#555"><span>⏸ ' + esc(x.client) + (x.site ? ' — ' + esc(x.site) : '') + ' واقفة: <b>' + esc(x.paused.why) + '</b> · آخر عربية خلصت ' + esc(x.lastEnd) + ' (من ' + fmtMin(x.ago) + ')' + who + '</span>' +
+      (x.paused.ws ? '' : '<button class="btn l mini" style="width:auto;padding:3px 8px" onclick="ucResume(\'' + x.sid + '\')">▶️ مش واقفة</button>') + (S.role === 'tech' ? '<button class="btn g mini" style="width:auto;padding:3px 8px" onclick="ucOpen(\'' + x.sid + '\')">افتحها</button>' : '') + '</div>';
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px"><span>' + esc(x.client) + (x.site ? ' — ' + esc(x.site) : '') + ' · ' + x.trucks + ' عربية · آخر عربية خلصت ' + esc(x.lastEnd) + ' <b>(من ' + fmtMin(x.ago) + ')</b>' + who + '</span><span style="white-space:nowrap">' +
+      '<button class="btn l mini" style="width:auto;padding:3px 8px" onclick="ucPause(\'' + x.sid + '\')">⏸ واقفة</button>' + (S.role === 'tech' ? ' <button class="btn g mini" style="width:auto;padding:3px 8px" onclick="ucOpen(\'' + x.sid + '\')">افتحها</button>' : '') + '</span></div>';
+  }).join('');
+}
+setInterval(ucWatch, 180000); setTimeout(ucWatch, 6000);
 function setNet() {
   try { pendWatch(); } catch (x) {}
   var pend = S.order.filter(function (id) { var r = S.reports[id]; return r && !r.closedSynced && !r.handedTo && ((r.data.rows || []).length || r.sid) && r.updatedAt > (r.syncedAt || 0); }).length + S.disp.filter(function (d) { return !d.synced; }).length + (S.prod || []).filter(function (d) { return !d.synced; }).length;
@@ -1924,7 +1960,8 @@ function renderExec() {
       '<div class="muted" style="font-size:13px">' + c.trucks + ' عربية · اتصب ' + c.done + ' م³' + (c.road ? ' · 🚚 ' + c.road + ' في الطريق' : '') + (c.wait ? ' · ⏳ ' + c.wait + ' مستنية' : '') + (c.pour ? ' · 🟢 ' + c.pour + ' بتصب' : '') + ' · آخر خروج ' + esc(c.last) + '</div>' +
       '<div class="muted" style="font-size:12px">' + c.grades.map(function (g) { return 'جهد ' + esc(g.grade) + ': ' + g.qty; }).join(' · ') + '</div>' +
       (c.miss ? '<div class="muted" style="font-size:12px">📝 ' + c.miss + ' عربية الفني ماكتبش نهايتها في السايت شيت</div>' : '') +
-      (c.stop ? '<div style="color:#b9770e;font-size:13px;font-weight:bold">⏸ الصب واقف من ' + c.stop + ' دقيقة (آخر عربية خلصت ' + esc(c.lastEnd) + ')</div>' : '') + '<div class="muted" style="font-size:11px">' + (op ? '▲ إخفاء العربيات' : '▼ العربيات') + '</div></div>' +
+      (c.paused ? '<div style="color:#555;font-size:13px;font-weight:bold">⏸ واقفة: ' + esc(c.paused.why) + ' (من ' + fmtMin(c.stop) + ')</div>' : '') +
+      (c.stop && !c.paused ? '<div style="color:#b9770e;font-size:13px;font-weight:bold">⏸ الصب واقف من ' + c.stop + ' دقيقة (آخر عربية خلصت ' + esc(c.lastEnd) + ')</div>' : '') + '<div class="muted" style="font-size:11px">' + (op ? '▲ إخفاء العربيات' : '▼ العربيات') + '</div></div>' +
       (op ? tr.map(function (x) { return trow(x, false); }).join('') : '') + '</div>';
   }).join('') || '<p class="center muted">مفيش عربيات خرجت النهارده</p>';
   if (S.role === 'exec') h += '<div style="padding:10px"><button class="btn l" style="width:100%" onclick="logout()">خروج</button></div>';
@@ -3276,7 +3313,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v171', updShown = false;
+var APP_V = 'site-sheet-v173', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
