@@ -1502,6 +1502,7 @@ function renderProdRep() {
           Object.keys(g.pumps).map(function (p) { return esc(p) + ': ' + g.pumps[p]; }).join('<br>') + '</td></tr>';
       }).join('') + '</table>' + (R.rows.length ? '' : '<p class="center muted">مفيش عربيات اليوم ده</p>') +
       (R.rows.length && S.role !== 'acct' ? '<p class="muted" style="margin:6px 0 0">👆 دوس على أي سطر تطلعلك عربياته بمواعيدها وتعدّل.</p>' : '') +
+      (Object.keys(R.cemT || {}).length ? '<p style="margin:8px 0 0"><b>🧱 الأسمنت المصروف (من السايلوهات):</b> ' + Object.keys(R.cemT).map(function (t) { return esc(t) + ' <b>' + R.cemT[t] + '</b> طن'; }).join(' · ') + '</p>' : '') +
       (R.hasUnknown ? '<p class="muted">؟ = عربيات مش مربوطة بسايت شيت، فمش معروف اتصبت بأنهي مضخة.</p>' : '') + '</div>' + (S.role === 'acct' ? '<!--ACC-->' : sadmHtml(R)) +
       (repData.url ? '<div style="padding:0 10px"><a class="btn g big" style="display:block;text-align:center;text-decoration:none;padding:12px" target="_blank" href="' + esc(repData.url) + '">🖨 طباعة التقرير (F-01-13)</a></div>' : '') +
       '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('prodrep', repDate, 'Excel التقرير') + (S.role === 'acct' ? '<span></span>' : xlsxBtn('day', repDate, 'كل تقارير اليوم')) + '</div>';
@@ -3057,7 +3058,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v151', updShown = false;
+var APP_V = 'site-sheet-v152', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
