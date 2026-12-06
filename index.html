@@ -1896,7 +1896,7 @@ var ex = { d: null, busy: false, open: {}, t: null };
 function exOpen() { view = 'exec'; ex.d = null; render(); }
 function exLoad() {
   if (ex.busy || !navigator.onLine) return; ex.busy = true;
-  api({ action: 'execview', code: S.code }).then(function (r) { ex.busy = false; ex.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; var typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName); if (typing) return; if (view === 'exec' || S.role === 'exec') renderExec(); else if (S.role === 'stmgr' && !ex.wsf) renderWh(); }).catch(function () { ex.busy = false; });
+  api({ action: 'execview', code: S.code }).then(function (r) { ex.busy = false; ex.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; var typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName); if (typing || view === 'pm') return; if (view === 'exec' || S.role === 'exec') renderExec(); else if (S.role === 'stmgr' && !ex.wsf) renderWh(); }).catch(function () { ex.busy = false; });
 }
 function exBrk(id, truck) {
   noteEd('🛠 العطل في العربية ' + (truck || '') + ' (إيه اللي حصل؟ مكانها فين؟)', '', function (v) {
@@ -1942,7 +1942,7 @@ var pmS = { d: null, from: '', to: '', open: {}, by: 'pump' };
 function pmOpen() { view = 'pm'; var t = today(); pmS.to = pmS.to || t; pmS.from = pmS.from || t.slice(0, 8) + '01'; pmS.d = null; render(); pmLoad(); }
 function pmLoad() { pmS.d = null; renderPm(); api({ action: 'execpm', code: S.code, from: pmS.from, to: pmS.to }).then(function (r) { pmS.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; if (view === 'pm') renderPm(); }).catch(function () { pmS.d = { err: 'مشكلة في النت' }; renderPm(); }); }
 function renderPm() {
-  var d = pmS.d, h = '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=\'home\';render()">◀ رجوع</button></div>' +
+  var d = pmS.d, h = '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=(S.role===\'exec\'?\'exec\':\'home\');render()">◀ رجوع</button></div>' +
     '<div class="card"><h3 style="margin-top:0">🏗 نقل المضخات</h3><div class="g2" style="gap:6px"><label class="muted" style="font-size:12px">من<input type="date" value="' + pmS.from + '" onchange="pmS.from=this.value;pmLoad()"></label><label class="muted" style="font-size:12px">لـ<input type="date" value="' + pmS.to + '" onchange="pmS.to=this.value;pmLoad()"></label></div>' +
     '<p class="muted" style="font-size:12px;margin:6px 0 0"><b>وقت النقل</b> = من الساعة اللي الفني كتبها لبداية النقل لحد ما خلص. <b>الوقفة</b> = من آخر عربية خلصت قبل النقل لحد أول عربية بدأت بعده (الوقت اللي الموقع فضل من غير صب).</p></div>';
   if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted">⏳</p>'; return; }
@@ -1995,8 +1995,11 @@ function renderExec() {
   var trow = function (x, showC) { return '<div style="padding:7px 2px;border-bottom:1px solid #eef1f4' + (x.late.length ? ';background:#fff3f0' : '') + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span><b>' + esc(x.truck) + '</b> ' + chip(x.state) + (showC ? ' <span class="muted">' + esc(x.client) + '</span>' : '') + '</span><span><b>' + x.qty + ' م³</b> <span class="muted" style="font-size:12px">جهد ' + esc(x.grade) + '</span> <button class="btn l mini" style="width:auto;padding:2px 8px" onclick="exBrk(\'' + x.id + '\',\'' + esc(x.truck) + '\')">🛠</button></span></div>' +
     '<div class="muted" style="font-size:12px">' + tl(x) + (x.driver ? ' · ' + esc(x.driver) : '') + '</div>' + (x.late.length ? '<div style="color:#c0392b;font-size:12px;font-weight:bold">⏰ ' + x.late.map(esc).join(' · ') + '</div>' : '') + '</div>'; };
   var late = d.trucks.filter(function (x) { return x.late.length && x.state !== 'خلصت'; }), lateDone = d.trucks.filter(function (x) { return x.late.length && x.state === 'خلصت'; });
-  h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🚚 العربيات لحد ' + esc(d.at) + '</h3><button class="btn l mini" style="width:auto" onclick="exLoad();toast(\'⏳ بيحدّث…\')">🔄</button></div>' +
+  h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🚚 النهارده ' + esc(String(d.date).slice(5)) + ' لحد ' + esc(d.at) + '</h3><button class="btn l mini" style="width:auto" onclick="exLoad();toast(\'⏳ بيحدّث…\')">🔄</button></div>' +
     '<div class="g3" style="text-align:center;margin-top:8px"><div><div class="muted">العربيات</div><b style="font-size:22px">' + d.n + '</b></div><div><div class="muted">الكمية</div><b style="font-size:22px">' + d.total + '</b> م³</div><div><div class="muted">متأخرة دلوقتي</div><b style="font-size:22px;color:' + (late.length ? '#c0392b' : '#1e7b3c') + '">' + late.length + '</b></div></div>' +
+    (d.carry ? '<p style="font-size:12px;margin:6px 0 0;color:#1f4e78">+ ' + d.carry + ' عربية من امبارح لسه شغالة (مش محسوبة في كمية النهارده)</p>' : '') +
+    (d.yday ? '<p class="muted" style="font-size:12px;margin:4px 0 0">امبارح ' + esc(String(d.yday.date).slice(5)) + ' كله: ' + d.yday.n + ' عربية · ' + d.yday.q + ' م³</p>' : '') +
+    '<div style="margin-top:6px"><button class="btn l mini" style="width:auto;padding:4px 10px" onclick="pmOpen()">🏗 نقل المضخات (وقت كل مضخة ومشغل)</button></div>' +
     '<p class="muted" style="font-size:11px;margin:6px 0 0">متأخرة = في الطريق أكتر من ' + d.late.transit + ' د' + ((d.far || []).length ? ' (' + d.far.map(esc).join('، ') + ' د)' : '') + ' · مستنية في الموقع أكتر من ' + d.late.wait + ' د · أكتر من ' + d.late.total + ' د من الخروج. بيتحدّث كل دقيقة.</p></div>';
   h += fleetHtml(d.fleet, true) + flHtml();
   if (late.length) h += '<div class="card" style="border:2px solid #c0392b;padding:8px"><h3 style="margin:0 4px 4px;color:#c0392b">⏰ متأخرة دلوقتي (' + late.length + ')</h3>' + late.map(function (x) { return trow(x, true); }).join('') + '</div>';
@@ -3361,7 +3364,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v176', updShown = false;
+var APP_V = 'site-sheet-v177', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
