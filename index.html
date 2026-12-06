@@ -1906,7 +1906,7 @@ function renderExec() {
   var d = ex.d, h = S.role === 'exec' ? '' : '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=\'home\';render()">◀ رجوع</button></div>';
   if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted" style="padding:30px">⏳ بيحمّل العربيات…</p>'; return; }
   if (d.err) { document.getElementById('app').innerHTML = h + '<p class="center" style="color:#c0392b;padding:20px">⚠️ ' + esc(d.err) + '</p>'; return; }
-  var chip = function (st) { var c = { 'في الطريق': '#1f4e78', 'مستنية': '#b9770e', 'بتصب': '#1e7b3c', 'خلصت': '#7f8c8d', 'عطلانة': '#c0392b', 'بدون فني': '#7f8c8d' }[st] || '#555'; return '<span style="background:' + c + ';color:#fff;border-radius:8px;padding:1px 8px;font-size:12px">' + esc(st) + '</span>'; };
+  var chip = function (st) { var c = { 'في الطريق': '#1f4e78', 'مستنية': '#b9770e', 'بتصب': '#1e7b3c', 'خلصت': '#7f8c8d', 'عطلانة': '#c0392b', 'بدون فني': '#7f8c8d', 'ناقصها أوقات': '#a0a0a0' }[st] || '#555'; return '<span style="background:' + c + ';color:#fff;border-radius:8px;padding:1px 8px;font-size:12px">' + esc(st) + '</span>'; };
   var tl = function (x) { return [['خروج', x.exit], ['وصول', x.arrival], ['بداية', x.start], ['نهاية', x.end]].filter(function (p) { return p[1]; }).map(function (p) { return p[0] + ' ' + esc(p[1]); }).join(' · '); };
   var trow = function (x, showC) { return '<div style="padding:7px 2px;border-bottom:1px solid #eef1f4' + (x.late.length ? ';background:#fff3f0' : '') + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span><b>' + esc(x.truck) + '</b> ' + chip(x.state) + (showC ? ' <span class="muted">' + esc(x.client) + '</span>' : '') + '</span><span><b>' + x.qty + ' م³</b> <span class="muted" style="font-size:12px">جهد ' + esc(x.grade) + '</span> <button class="btn l mini" style="width:auto;padding:2px 8px" onclick="exBrk(\'' + x.id + '\',\'' + esc(x.truck) + '\')">🛠</button></span></div>' +
     '<div class="muted" style="font-size:12px">' + tl(x) + (x.driver ? ' · ' + esc(x.driver) : '') + '</div>' + (x.late.length ? '<div style="color:#c0392b;font-size:12px;font-weight:bold">⏰ ' + x.late.map(esc).join(' · ') + '</div>' : '') + '</div>'; };
@@ -1923,6 +1923,7 @@ function renderExec() {
     return '<div class="card" style="padding:8px"><div style="cursor:pointer" onclick="ex.open[this.dataset.c]=!ex.open[this.dataset.c];renderExec()" data-c="' + esc(c.client) + '"><div style="display:flex;justify-content:space-between"><b>' + esc(c.client) + (c.site ? ' <span class="muted" style="font-weight:normal">— ' + esc(c.site) + '</span>' : '') + '</b><b>' + c.qty + ' م³</b></div>' +
       '<div class="muted" style="font-size:13px">' + c.trucks + ' عربية · اتصب ' + c.done + ' م³' + (c.road ? ' · 🚚 ' + c.road + ' في الطريق' : '') + (c.wait ? ' · ⏳ ' + c.wait + ' مستنية' : '') + (c.pour ? ' · 🟢 ' + c.pour + ' بتصب' : '') + ' · آخر خروج ' + esc(c.last) + '</div>' +
       '<div class="muted" style="font-size:12px">' + c.grades.map(function (g) { return 'جهد ' + esc(g.grade) + ': ' + g.qty; }).join(' · ') + '</div>' +
+      (c.miss ? '<div class="muted" style="font-size:12px">📝 ' + c.miss + ' عربية الفني ماكتبش نهايتها في السايت شيت</div>' : '') +
       (c.stop ? '<div style="color:#b9770e;font-size:13px;font-weight:bold">⏸ الصب واقف من ' + c.stop + ' دقيقة (آخر عربية خلصت ' + esc(c.lastEnd) + ')</div>' : '') + '<div class="muted" style="font-size:11px">' + (op ? '▲ إخفاء العربيات' : '▼ العربيات') + '</div></div>' +
       (op ? tr.map(function (x) { return trow(x, false); }).join('') : '') + '</div>';
   }).join('') || '<p class="center muted">مفيش عربيات خرجت النهارده</p>';
@@ -3275,7 +3276,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v170', updShown = false;
+var APP_V = 'site-sheet-v171', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
