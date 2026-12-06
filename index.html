@@ -1325,7 +1325,7 @@ function renderProd() {
     return '<div style="padding:12px;border-bottom:1px solid #eee"><div class="row" style="justify-content:space-between"><div><b>' + esc(m.client) + '</b>' + (m.site ? ' — ' + esc(m.site) : '') + pend +
       '<br><span class="muted">' + esc(m.mix || '') + ' · مية ' + esc(m.water) + ' · ' + esc(m.admix_type || '') + ' ' + esc(m.admix || '') + ' · ' + esc(m.time || '') + '</span>' +
       adjs.map(function (a) { return '<br><span class="muted">↳ تعديل ' + a.adj + ' (' + esc(a.time || '') + '): مية ' + esc(a.water) + ' · إضافة ' + esc(a.admix) + (a.note ? ' · ' + esc(a.note) : '') + '</span>'; }).join('') +
-      '</div>' + (adjs.length < 3 ? '<button class="btn l mini" onclick="newAdj(\'' + m.id + '\')">✏️ تعديل</button>' : '') + '</div></div>';
+      '</div>' + (adjs.length < 3 ? '<button class="btn l mini" onclick="newAdj(\'' + m.id + '\')">✏️ تعديل</button>' : '<button class="btn l mini" onclick="newAdj(\'' + m.id + '\', 1)" title="التعديلات التلاتة خلصت">📄 سطر جديد للعميل</button>') + '</div></div>';
   }).join('') || '<p class="center muted" style="padding:20px">مفيش خلطات اتسجلت النهارده</p>') + '</div>';
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="view=\'home\';render()">رجوع</button>' +
     (S.prodUrl ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(S.prodUrl) + '">🖨 سجل النهارده</a>' : '<span></span>') + '</div><div style="padding:6px 10px 0">' + xlsxBtn('prod', '', 'Excel سجل النهارده') + '</div>';
@@ -1349,13 +1349,14 @@ function newProd() {
   prodForm = { id: uid(), ts: Date.now(), date: today(), time: nowHM(), adj: 0, client: '', site: '', mix: '', cement_type: sm.cement_type || last.cement_type || '', silo: (S.curSilo && S.curSilo.s) || last.silo || '', source: sm.source || last.source || '', s_station: '', s_site: '', note: '' };
   renderProd();
 }
-function newAdj(pid) {
+function newAdj(pid, asNew) {   // asNew: التعديلات التلاتة خلصت = سطر جديد للعميل بآخر أرقام
   var all = (S.prod || []).concat(S.prodToday || []), m = all.filter(function (o) { return o.id === pid; })[0]; if (!m) return;
   var adjs = all.filter(function (o) { return o.parent === pid; }), prev = adjs.sort(function (a, b) { return b.adj - a.adj; })[0] || m, n = 1;
   adjs.forEach(function (a) { if (+a.adj >= n) n = +a.adj + 1; });
   prodForm = JSON.parse(JSON.stringify(m)); delete prodForm.synced; delete prodForm.row;
   prodForm.id = uid(); prodForm.ts = Date.now(); prodForm.time = nowHM(); prodForm.adj = n; prodForm.parent = pid;
   prodForm.water = prev.water; prodForm.admix = prev.admix; prodForm.note = ''; prodForm.s_station = ''; prodForm.s_site = '';
+  if (asNew) { ['silo', 'cement_type', 'source', 'admix_type', 'cement'].forEach(function (k) { if (prev[k] !== '' && prev[k] != null) prodForm[k] = prev[k]; }); prodForm.adj = 0; delete prodForm.parent; prodForm.note = '📄 سطر جديد (التعديلات التلاتة خلصت)'; }
   renderProd();
 }
 /** سايلو بنسبة: «1:25+2:75» = 25% من 1 و75% من 2 */
@@ -1912,6 +1913,7 @@ function whCancel(op, id) { if (!confirm('تلغي الحركة دي؟ (هتفض
 function whNew(kind, k) { whF = { type: kind, kind: k || '', date: today(), time: nowHM() }; renderWh(); }
 function whMatAdd() { var n = prompt('اسم الخامة الجديدة (مثلاً: سن 3، رمل ناعم):'); if (n && n.trim()) whCall({ op: 'matadd', name: n.trim() }, '✅ اتضافت'); }
 function whEqAdd() { var n = prompt('اسم المعدة (مثلاً: الخلاطة، اللودر، الكمبريسور):'); if (n && n.trim()) whCall({ op: 'eqadd', name: n.trim() }, '✅ اتضافت'); }
+function netNote() { var f = whF || {}, g = +String(f.tons || f.qty || '').replace(',', '.') || 0, dd = +String(f.disc || '').replace(',', '.') || 0; return dd ? '<p class="muted" style="margin:4px 0 0">الصافي اللي هيدخل المخزن: <b>' + (Math.round((g - dd) * 1000) / 1000) + '</b></p>' : ''; }
 function whForm() {
   var f = whF, d = whD, inp = function (k, lab, a) { return '<div><label>' + lab + '</label><input value="' + esc(f[k] || '') + '" oninput="whF[\'' + k + '\']=this.value" ' + (a || '') + '></div>'; };
   var sel = function (k, lab, opts, onch) { return '<div><label>' + lab + '</label><select onchange="whF[\'' + k + '\']=this.value;' + (onch || '') + '"><option value="">— اختار —</option>' + opts.map(function (o) { return '<option' + (String(f[k] || '') === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></div>'; };
@@ -1924,12 +1926,12 @@ function whForm() {
     h += '<h3 style="margin-top:0">🏭 توريد أسمنت</h3><div class="g2">' + sel('silo', 'السايلو', (d.silos || []).map(function (x) { return String(x.silo); })) + inp('tons', 'الوزن من الكارتة (طن)', 'type="number" inputmode="decimal" step="0.01"') + '</div>' +
       '<div class="g2" style="margin-top:6px">' + sel('ctype', 'نوع الأسمنت', d.ctypes || []) + sel('csrc', 'المصنع', d.csrcs || []) + '</div>' +
       '<div class="g2" style="margin-top:6px">' + inp('ticket', 'رقم الكارتة') + inp('truck', 'العربية (النمرة)') + '</div>' +
-      '<div class="g2" style="margin-top:6px">' + inp('pol', 'رقم البوليصة') + '<div></div></div>' +
+      '<div class="g2" style="margin-top:6px">' + inp('pol', 'رقم البوليصة') + '<div><label>مقاول النقل</label><input list="dl_carrier" value="' + esc(f.carrier || '') + '" oninput="whF.carrier=this.value"><datalist id="dl_carrier">' + (d.carriers || []).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' + '</div>' + '<div class="g2" style="margin-top:6px">' + inp('addno', 'رقم إذن الإضافة') + inp('disc', 'الخصم', 'type="number" inputmode="decimal" step="0.01" onchange="renderWh()"') + '</div>' + '<div class="g2" style="margin-top:6px">' + inp('sap', 'كود تسجيل SAP (اختياري)') + '<div></div></div>' + netNote() +
       '<div class="g2" style="margin-top:6px">' + inp('date', 'التاريخ', 'type="date"') + inp('time', 'الساعة', 'type="time"') + '</div><div style="margin-top:6px">' + inp('note', 'ملاحظات') + '</div>';
   } else if (f.type === 'raw' && f.kind === 'توريد' && f.cat === 'adm') {
     h += '<h3 style="margin-top:0">🧴 توريد إضافات</h3><div class="g2">' + sel('atype', 'نوع الإضافة', d.admTypes || []) + inp('qty', 'الكمية', 'type="number" inputmode="decimal"') + '</div>' +
       '<div class="g2" style="margin-top:6px">' + sel('unit', 'الوحدة', ['كجم', 'لتر']) + inp('sup', 'المورد') + '</div>' +
-      '<div class="g2" style="margin-top:6px">' + inp('ticket', 'رقم الفاتورة / الإذن') + inp('pol', 'رقم البوليصة') + '</div>' +
+      '<div class="g2" style="margin-top:6px">' + inp('ticket', 'رقم الفاتورة / الإذن') + inp('pol', 'رقم البوليصة') + '</div>' + '<div class="g2" style="margin-top:6px">' + inp('addno', 'رقم إذن الإضافة') + inp('disc', 'الخصم', 'type="number" inputmode="decimal" step="0.01" onchange="renderWh()"') + '</div>' + '<div class="g2" style="margin-top:6px">' + inp('sap', 'كود تسجيل SAP (اختياري)') + '<div></div></div>' + netNote() +
       '<div class="g2" style="margin-top:6px">' + inp('date', 'التاريخ', 'type="date"') + inp('time', 'الساعة', 'type="time"') + '</div><div style="margin-top:6px">' + inp('note', 'ملاحظات') + '</div>';
   } else if (f.type === 'raw' && f.kind === 'صرف') {
     var L = S.lists || {}, tl = f.ttype === 'عربية' ? (d.dzTrucks || L.trucks || []) : f.ttype === 'مضخة' ? (d.dzPumps || L.pumps || []) : [];
@@ -1944,7 +1946,7 @@ function whForm() {
       var sp = (d.sups || {})[f.mat] || [];
       h += '<div class="g2" style="margin-top:6px">' + sel('sup', 'المورد', sp) + '<div><label>&nbsp;</label><button class="btn l" onclick="whSupAdd()">➕ مورد جديد' + (f.mat ? ' لـ' + esc(f.mat) : '') + '</button></div></div>' +
         '<div class="g2" style="margin-top:6px">' + inp('ticket', 'رقم الكارتة') + inp('truck', 'العربية (النمرة)') + '</div>' +
-        '<div class="g2" style="margin-top:6px">' + inp('pol', 'رقم البوليصة') + '<div></div></div>';
+        '<div class="g2" style="margin-top:6px">' + inp('pol', 'رقم البوليصة') + '<div><label>الجهة (الكسارة / المحجر)</label><input list="dl_src" value="' + esc(f.src || '') + '" oninput="whF.src=this.value"><datalist id="dl_src">' + (d.srcs || []).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' + '</div>' + '<div class="g2" style="margin-top:6px">' + inp('addno', 'رقم إذن الإضافة') + inp('disc', 'الخصم', 'type="number" inputmode="decimal" step="0.01" onchange="renderWh()"') + '</div>' + '<div class="g2" style="margin-top:6px">' + inp('sap', 'كود تسجيل SAP (اختياري)') + '<div></div></div>' + netNote();
     }
     h += '<div class="g2" style="margin-top:6px">' + inp('date', 'التاريخ', 'type="date"') + inp('time', 'الساعة', 'type="time"') + '</div><div style="margin-top:6px">' + inp('note', 'ملاحظات') + '</div>';
   } else if (f.type === 'part') {
@@ -1964,13 +1966,13 @@ function whSupAdd() { if (!whF.mat) return toast('اختار الخامة الأ
 function whSave() {
   var f = whF; if (!navigator.onLine) return toast('محتاج نت');
   if (f.type === 'raw' && f.kind === 'توريد' && f.cat === 'cem') { if (!f.silo || !f.ctype || !f.csrc || !(+f.tons > 0)) return toast('اختار السايلو والنوع والمصنع واكتب الوزن');
-    return whCall({ op: 'cemsave', item: { silo: f.silo, tons: f.tons, type: f.ctype, source: f.csrc, ticket: f.ticket, truck: f.truck, pol: f.pol, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل توريد الأسمنت').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
+    return whCall({ op: 'cemsave', item: { silo: f.silo, tons: f.tons, type: f.ctype, source: f.csrc, ticket: f.ticket, truck: f.truck, pol: f.pol, carrier: f.carrier, addno: f.addno, disc: f.disc, sap: f.sap, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل توريد الأسمنت').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'raw' && f.kind === 'توريد' && f.cat === 'adm') { if (!f.atype || !(+f.qty > 0)) return toast('اختار النوع واكتب الكمية');
-    return whCall({ op: 'admsave', item: { type: f.atype, qty: f.qty, unit: f.unit || 'كجم', sup: f.sup, ticket: f.ticket, pol: f.pol, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل توريد الإضافات').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
+    return whCall({ op: 'admsave', item: { type: f.atype, qty: f.qty, unit: f.unit || 'كجم', sup: f.sup, ticket: f.ticket, pol: f.pol, addno: f.addno, disc: f.disc, sap: f.sap, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل توريد الإضافات').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'raw' && f.kind === 'صرف') { var tg = [f.ttype, String(f.tid || '').trim()].filter(Boolean).join(' '); if (!f.ttype || (f.ttype !== 'مولد' && !String(f.tid || '').trim())) return toast('اختار اتصرف على إيه واكتب رقمه'); if (!(+f.tons > 0)) return toast('اكتب الكمية باللتر');
     return whCall({ op: 'rawsave', item: { kind: 'صرف', mat: 'سولار', tons: f.tons, sup: f.sup, ticket: f.meter, truck: tg, date: f.date, time: f.time, note: f.note } }, '⛽ اتسجل صرف السولار').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'raw') { if (!f.mat) return toast('اختار الخامة'); if (f.kind === 'توريد' && !f.sup) return toast('اختار المورد'); if (!(+f.tons >= 0) || f.tons === '' || f.tons == null) return toast('اكتب الكمية');
-    return whCall({ op: 'rawsave', item: { kind: f.kind, mat: f.mat, tons: f.tons, sup: f.sup, ticket: f.ticket, truck: f.truck, pol: f.pol, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
+    return whCall({ op: 'rawsave', item: { kind: f.kind, mat: f.mat, tons: f.tons, sup: f.sup, ticket: f.ticket, truck: f.truck, pol: f.pol, src: f.src, addno: f.addno, disc: f.disc, sap: f.sap, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'part') { var code = String(f.item || '').split(' — ')[0]; if (!code) return toast('اختار الصنف');
     return whCall({ op: 'partsave', item: { kind: f.kind, code: code, qty: f.qty, eq: f.eq, recv: f.recv, sup: f.sup, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'item') return whCall({ op: 'itemsave', item: { code: f.code, name: f.name, unit: f.unit, min: f.min } }, '✅ اتضاف الصنف').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } });
@@ -3169,7 +3171,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v164', updShown = false;
+var APP_V = 'site-sheet-v166', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
