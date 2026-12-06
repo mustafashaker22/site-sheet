@@ -775,6 +775,7 @@ function setT(i, k, v) {
   }
   if (k === 'arrival' && v && !cur.mgrSid) { r.arrAt = Date.now(); r.arrDate = hm2m(v) <= hm2m(nowHM()) + 10 ? today() : yday(); }
   if (k === 'arrival' && sortRows(cur.data, cur.created)) { touch(); renderReport(); return; }
+  if (v && (k === 'start' || k === 'end')) (cur.data.events || []).forEach(function (e, j) { if (e.type === 'pump_move' && ((k === 'start' && +e.after_row === i) || (k === 'end' && +e.after_row === i + 1))) setTimeout(function () { pmCheck(j); }, 50); });
   touch(); renderAlerts();
 }
 function brokenLocal(id) { var b = (cur.data.broken || []).filter(function (y) { return y.dispatch_id === id; })[0]; return b ? b.note : ''; }
@@ -970,7 +971,21 @@ function addEvent(type) {
   touch(); renderReport();
   });
 }
-function endEvent(j) { cur.data.events[j].to = nowHM(); touch(); renderReport(); }
+function endEvent(j) {
+  var e = cur.data.events[j], t = nowHM(), nx = cur.data.rows[+e.after_row || 0];
+  // نقل المضخة: لو العربية اللي بعده بدأت صب قبل كده، يبقى النقل خلص قبلها — منكتبش وقت بعد بداية الصب
+  if (e.type === 'pump_move' && nx && nx.start && hm2m(nx.start) !== null && (hm2m(t) - hm2m(nx.start) + 1440) % 1440 < 720 && hm2m(t) !== hm2m(nx.start)) {
+    t = nx.start; toast('⏱ اتكتب انتهاء النقل ' + t + ' = بداية صب عربية ' + (nx.truck || '') + '. عدّله لو خلص قبل كده.');
+  }
+  e.to = t; touch(); renderReport();
+}
+/** وقت نقل المضخة اتكتب بعد بداية صب العربية اللي بعده؟ */
+function pmCheck(j) {
+  var e = cur.data.events[j]; if (!e || e.type !== 'pump_move') return;
+  var nx = cur.data.rows[+e.after_row || 0], pv = cur.data.rows[(+e.after_row || 0) - 1], d = function (a, b) { var x = hm2m(a) - hm2m(b); if (x < -720) x += 1440; if (x > 720) x -= 1440; return x; };
+  if (e.to && nx && nx.start && hm2m(e.to) !== null && hm2m(nx.start) !== null && d(e.to, nx.start) > 0) alert('⚠️ اتأكد من الوقت!\n\nنقل المضخة مكتوب لحد ' + e.to + '، وعربية ' + (nx.truck || '') + (+nx.split === 2 ? ' (باقي العربية اللي اتنقلت)' : '') + ' بدأت صب ' + nx.start + '.\nالنقل لازم يخلص قبل ما الصب يبدأ.');
+  else if (e.from && pv && pv.end && hm2m(e.from) !== null && hm2m(pv.end) !== null && d(pv.end, e.from) > 0) alert('⚠️ اتأكد من الوقت!\n\nنقل المضخة بدأ ' + e.from + '، وعربية ' + (pv.truck || '') + ' خلصت صب ' + pv.end + '.\nالنقل بيبدأ بعد ما العربية تخلص.');
+}
 function delEvent(j) { if (confirm('تمسح الحدث؟')) { cur.data.events.splice(j, 1); touch(); renderReport(); } }
 
 function renderReport() {
@@ -1093,8 +1108,8 @@ function evCard(e, j, ro) {
   if (evDone(e) && !expandedEvs.has(e)) return '<div class="card ev" style="padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px"><div><b>★ ' + esc(e.type_ar) + '</b> <span class="muted">' + evSummary(e) + '</span></div>' +
     '<button class="btn l mini" onclick="expandedEvs.add(cur.data.events[' + j + ']);renderReport()">' + (ro ? '👁' : '✏️') + '</button></div>';
   return '<div class="card ev"><h3><span>★ ' + esc(e.type_ar) + '</span><span>' + (evDone(e) ? '<button class="mini" style="margin-left:6px" onclick="expandedEvs.delete(cur.data.events[' + j + ']);renderReport()">✓ تم</button>' : '') + (ro ? '' : '<button class="mini del" onclick="delEvent(' + j + ')">حذف</button>') + '</span></h3>' +
-    (e.type === 'other' || e.type === 'element_move' || e.type === 'leftover' || e.type === 'breakdown' || e.type === 'handover' ? '' : '<div class="g2">' + '<div class="tm"><label>من</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(e.from) + '" onchange="cur.data.events[' + j + '].from=this.value;touch()"' + dis + '></div>' +
-      (e.to ? '<div class="tm"><label>إلى</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(e.to) + '" onchange="cur.data.events[' + j + '].to=this.value;touch()"' + dis + '></div>' :
+    (e.type === 'other' || e.type === 'element_move' || e.type === 'leftover' || e.type === 'breakdown' || e.type === 'handover' ? '' : '<div class="g2">' + '<div class="tm"><label>من</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(e.from) + '" onchange="cur.data.events[' + j + '].from=this.value;touch();pmCheck(' + j + ')"' + dis + '></div>' +
+      (e.to ? '<div class="tm"><label>إلى</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(e.to) + '" onchange="cur.data.events[' + j + '].to=this.value;touch();pmCheck(' + j + ')"' + dis + '></div>' :
         '<div class="tm"><label>إلى</label>' + (ro ? '' : '<button class="now" onclick="endEvent(' + j + ')">✅ خلص الآن</button>') + '</div>') + '</div>') +
     '<div style="margin-top:6px"><input value="' + esc(e.text) + '" placeholder="السبب / التفاصيل" oninput="cur.data.events[' + j + '].text=this.value;cur.data.events[' + j + '].cause=this.value;touch()"' + dis + '></div>' +
     (e.type === 'pump_move' && !e.client ? pumpElement(e, j, dis) : '') + '</div>';
@@ -3171,7 +3186,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v166', updShown = false;
+var APP_V = 'site-sheet-v167', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
