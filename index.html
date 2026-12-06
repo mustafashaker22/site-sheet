@@ -1060,7 +1060,7 @@ function splitPour(d) {
     var rowEl = pendEl || curEl; pendEl = null;   // باقي عربية متقسمة: بيروح للعنصر اللي اتكتب في «الباقي لعنصر تاني»
     parts.push({ el: rowEl, q: rest });
     moved.forEach(function (x) { parts.push({ el: x.el, q: x.q }); });
-    mine.forEach(function (e) { if (e.type !== 'element_move' || !e.element) return; if (splitT) pendEl = e.element; if (e.follow === true) curEl = e.element; });   // نفس وقفة المضخة: باقي العربية بس اللي راح — العربيات اللي بعدها تكمل على نفس العنصر (إلا لو اختار «تتحسب على العنصر الجديد»)
+    mine.forEach(function (e) { if (e.type !== 'element_move' || !e.element) return; if (splitT) pendEl = e.element; if (e.follow !== false) curEl = e.element; });   // follow=false (اختيار «تكمل على نفس العنصر»): باقي العربية بس اللي راح. القديم من غير الاختيار ده = العربيات اللي بعدها على العنصر الجديد (زي ما الفني كان شايف وقتها)
     ev.forEach(function (e) { if (e.type === 'pump_move' && e.element && +e.after_row === i + 1) curEl = e.element; });
     if (r.end) { parts.forEach(function (p) { if (p.q) tot[p.el] = (tot[p.el] || 0) + p.q; }); out += leftover; }
     per.push({ parts: parts, out: leftover });
@@ -3150,7 +3150,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v160', updShown = false;
+var APP_V = 'site-sheet-v161', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
