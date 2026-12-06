@@ -1758,7 +1758,8 @@ function whProdNowHtml(p) {
   return '<div class="card"><h3 style="margin-top:0">🏭 الإنتاج لحد ' + esc(p.at || '') + '</h3>' +
     '<div class="g2"><div style="background:#eef6ee;border-radius:10px;padding:10px;text-align:center"><div class="muted" style="font-size:13px">النهارده</div><div style="font-size:26px;font-weight:bold;color:#1e7b3c">' + (p.today || 0) + ' م³</div><div class="muted" style="font-size:13px">' + (p.trucks || 0) + ' عربية</div></div>' +
     '<div style="background:#eef3f9;border-radius:10px;padding:10px;text-align:center"><div class="muted" style="font-size:13px">من أول الشهر</div><div style="font-size:26px;font-weight:bold;color:#1f4e78">' + (p.month || 0) + ' م³</div><div class="muted" style="font-size:13px">' + (p.mTrucks || 0) + ' عربية · ' + (p.days || 0) + ' يوم شغل</div></div></div>' +
-    ((p.clients || []).length ? '<div style="margin-top:8px">' + p.clients.map(function (c) { return '<div style="display:flex;justify-content:space-between;padding:4px 2px;border-bottom:1px solid #eef1f4"><span>' + esc(c.client) + '</span><b>' + c.m3 + ' م³</b></div>'; }).join('') + '</div>' : '') +
+    ((p.clients || []).length ? '<div style="margin-top:8px">' + p.clients.map(function (c) { return '<div style="padding:5px 2px;border-bottom:1px solid #eef1f4"><div style="display:flex;justify-content:space-between"><span>' + esc(c.client) + '</span><b>' + c.m3 + ' م³</b></div>' +
+      (c.grades || []).map(function (g) { return '<div class="muted" style="display:flex;justify-content:space-between;font-size:13px;padding:1px 14px 0 0"><span>جهد ' + esc(g.grade) + '</span><span>' + g.m3 + ' م³ · ' + g.n + ' عربية</span></div>'; }).join('') + '</div>'; }).join('') + '</div>' : '') +
     '<p class="muted" style="margin:6px 0 0;font-size:12px">محسوب من خروج العربيات من المحطة. دوس 🔄 تحديث عشان تشوف آخر رقم.</p></div>';
 }
 var wc = { from: '', to: '', d: null, busy: false };
@@ -2465,15 +2466,19 @@ function renderSup() {
     '<div class="muted" style="padding:0 12px 6px;font-size:13px">' + ((dlDate || today()) === today() ? 'عربيات النهارده — كل المشرفين' : 'عربيات يوم ' + esc(dlDate)) + ' · ' + list.length + ' عربية · ' +
     list.filter(function (d) { return !d.cancelled && d.status !== 'ملغية'; }).reduce(function (a, d) { return a + (+d.qty_m3 || 0); }, 0) + ' م³' + (dlBusy ? ' · ⏳' : '') + '</div>';
   // فلتر بالعميل: تختار العميل تطلع عربياته بمواعيدها بس (للمراجعة والتعديل)
-  var cg = {}; list.forEach(function (d) { if (d.cancelled || d.status === 'ملغية') return; var c = d.client || '؟'; cg[c] = cg[c] || { n: 0, q: 0 }; cg[c].n++; cg[c].q += +d.qty_m3 || 0; });
-  var cks = Object.keys(cg).sort(function (a, b) { return cg[b].q - cg[a].q; });
-  if (dlClient && !cg[dlClient]) { cg[dlClient] = { n: 0, q: 0 }; cks.push(dlClient); }
+  // كل عميل وكل جهد لوحده: تعرف بسهولة لو عربية وقعت من حساب جهد معين
+  var cg = {}; list.forEach(function (d) { if (d.cancelled || d.status === 'ملغية') return; var c = d.client || '؟', g = gradeOf(d.grade) || '؟', k = c + '|' + g; cg[k] = cg[k] || { c: c, g: g, n: 0, q: 0 }; cg[k].n++; cg[k].q += +d.qty_m3 || 0; });
+  var cks = Object.keys(cg).sort(function (a, b) { var A = cg[a], B = cg[b]; return A.c === B.c ? (+B.g || 0) - (+A.g || 0) : A.c.localeCompare(B.c); });
+  var curK = dlClient ? dlClient + '|' + dlGrade : '';
+  if (dlClient && dlGrade && !cg[curK]) { cg[curK] = { c: dlClient, g: dlGrade, n: 0, q: 0 }; cks.push(curK); }
+  var cTot = {}; cks.forEach(function (k) { var x = cg[k]; cTot[x.c] = (cTot[x.c] || 0) + x.q; });
   if (cks.length > 1 || dlClient) h += '<div style="padding:0 10px 8px;display:flex;flex-wrap:wrap;gap:6px">' +
-    '<button class="btn ' + (dlClient ? 'l' : '') + '" style="padding:5px 10px;font-size:13px" onclick="dlClient=\'\';render()">الكل</button>' +
-    cks.map(function (c) { return '<button class="btn ' + (dlClient === c ? '' : 'l') + '" style="padding:5px 10px;font-size:13px" data-c="' + esc(c) + '" onclick="dlClient=this.dataset.c;render()">' + esc(c.replace(/^أ?ا?بناء سينا[ء]?\s*-?\s*/, '') || c) + ' <b>' + cg[c].q + '</b> <span style="opacity:.7">(' + cg[c].n + ')</span></button>'; }).join('') + '</div>';
+    '<button class="btn ' + (dlClient ? 'l' : '') + '" style="padding:5px 10px;font-size:13px;width:auto" onclick="dlClient=\'\';dlGrade=\'\';render()">الكل</button>' +
+    cks.map(function (k) { var x = cg[k], on = dlClient === x.c && (!dlGrade || dlGrade === x.g); return '<button class="btn ' + (on ? '' : 'l') + '" style="padding:5px 10px;font-size:13px;width:auto" data-c="' + esc(x.c) + '" data-g="' + esc(x.g) + '" onclick="dlClient=this.dataset.c;dlGrade=this.dataset.g;render()">' + esc(x.c.replace(/^أ?ا?بناء سينا[ء]?\s*-?\s*/, '') || x.c) + ' <span style="opacity:.8">جهد ' + esc(x.g) + '</span> <b>' + (Math.round(x.q * 10) / 10) + '</b> <span style="opacity:.7">(' + x.n + ')</span></button>'; }).join('') + '</div>';
   if (dlClient) {
-    list = list.filter(function (d) { return d.client === dlClient; }).sort(function (a, b) { return String(a.exit || '').localeCompare(String(b.exit || '')); });
-    h += '<div class="muted" style="padding:0 12px 6px"><b>' + esc(dlClient) + '</b> — ' + list.length + ' عربية بالترتيب. دوس على أي عربية تعدّلها.</div>';
+    list = list.filter(function (d) { return d.client === dlClient && (!dlGrade || (gradeOf(d.grade) || '؟') === dlGrade); }).sort(function (a, b) { return String(a.exit || '').localeCompare(String(b.exit || '')); });
+    var lq = list.filter(function (d) { return !d.cancelled && d.status !== 'ملغية'; }).reduce(function (a, d) { return a + (+d.qty_m3 || 0); }, 0);
+    h += '<div class="muted" style="padding:0 12px 6px"><b>' + esc(dlClient) + (dlGrade ? ' — جهد ' + esc(dlGrade) : '') + '</b> — ' + list.length + ' عربية · ' + (Math.round(lq * 10) / 10) + ' م³' + (dlGrade && cTot[dlClient] !== lq ? ' (العميل كله ' + (Math.round(cTot[dlClient] * 10) / 10) + ' م³)' : '') + '. دوس على أي عربية تعدّلها.</div>';
   }
   h += '<div class="card list" style="padding:0">' + (list.map(function (d) {
     var sv = d._srv ? d : (srv[d.id] || {}), st = d.cancelled ? '<span class="st p">ملغية</span>' : !d.synced ? '<span class="st p">⏳ مستنية نت</span>' :
@@ -2805,9 +2810,10 @@ function editDispatch(id) {
   if (d) { supForm = JSON.parse(JSON.stringify(d)); render(); }
 }
 // ===== قايمة خروج العربيات: من السيرفر (كل المشرفين) + اللي على الموبايل ولسه متبعتش — بالتاريخ =====
-var dlDate = '', dlBusy = false, dlAt = 0, dlClient = '';
+var dlDate = '', dlBusy = false, dlAt = 0, dlClient = '', dlGrade = '';
+function gradeOf(code) { code = String(code || '').trim(); var m = (S.mixes || []).filter(function (x) { return String(x.code) === code; })[0]; return (m && m.grade) ? String(m.grade) : code; }
 // من الإنتاجية: دوس على سطر → عربيات العميل ده في اليوم ده
-function dlGo(date, client) { view = 'home'; supForm = null; dlDate = date && date < today() ? date : ''; dlClient = client || ''; dlAt = 0; render(); setTimeout(function () { var el = document.querySelector('#app .list'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300); }
+function dlGo(date, client) { view = 'home'; supForm = null; dlDate = date && date < today() ? date : ''; dlClient = client || ''; dlGrade = ''; dlAt = 0; render(); setTimeout(function () { var el = document.querySelector('#app .list'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300); }
 function dlList() {
   var dd = dlDate || today(), day = S.dispDay && S.dispDay.date === dd ? S.dispDay.items : null, out = [], seen = {};
   if (!dlBusy && (!day || Date.now() - dlAt > 60000)) setTimeout(dlLoad, 50);
@@ -3058,7 +3064,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v152', updShown = false;
+var APP_V = 'site-sheet-v154', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
