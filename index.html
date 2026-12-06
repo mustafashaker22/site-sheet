@@ -1502,11 +1502,12 @@ function renderProdRep() {
           Object.keys(g.pumps).map(function (p) { return esc(p) + ': ' + g.pumps[p]; }).join('<br>') + '</td></tr>';
       }).join('') + '</table>' + (R.rows.length ? '' : '<p class="center muted">مفيش عربيات اليوم ده</p>') +
       (R.rows.length && S.role !== 'acct' ? '<p class="muted" style="margin:6px 0 0">👆 دوس على أي سطر تطلعلك عربياته بمواعيدها وتعدّل.</p>' : '') +
-      (R.hasUnknown ? '<p class="muted">؟ = عربيات مش مربوطة بسايت شيت، فمش معروف اتصبت بأنهي مضخة.</p>' : '') + '</div>' + (S.role === 'acct' ? '' : sadmHtml(R)) +
+      (R.hasUnknown ? '<p class="muted">؟ = عربيات مش مربوطة بسايت شيت، فمش معروف اتصبت بأنهي مضخة.</p>' : '') + '</div>' + (S.role === 'acct' ? '<!--ACC-->' : sadmHtml(R)) +
       (repData.url ? '<div style="padding:0 10px"><a class="btn g big" style="display:block;text-align:center;text-decoration:none;padding:12px" target="_blank" href="' + esc(repData.url) + '">🖨 طباعة التقرير (F-01-13)</a></div>' : '') +
       '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('prodrep', repDate, 'Excel التقرير') + (S.role === 'acct' ? '<span></span>' : xlsxBtn('day', repDate, 'كل تقارير اليوم')) + '</div>';
   }
   if (repData && !repData.err) h = h.replace('<!--CONF-->', confHtml());
+  if (S.role === 'acct' && repData && repData.rep && !repData.locked) h = h.replace('<!--ACC-->', accHtml());
   h += S.role === 'acct' ? '<div style="padding:10px" class="g2"><button class="btn l" onclick="repData=null;renderProdRep();loadProdRep()">🔄 تحديث</button><button class="btn l" onclick="logout()">خروج</button></div>'
     : '<div style="padding:10px"><button class="btn l" style="width:100%" onclick="view=\'home\';render()">رجوع</button></div>';
   document.getElementById('app').innerHTML = h;
@@ -1514,13 +1515,33 @@ function renderProdRep() {
 /** تأكيد إنتاجية اليوم: المشرف بيأكد ← تظهر للمحاسب */
 function confHtml() {
   var c = repData.conf, okd = repData.okDays;
-  if (S.role === 'acct') return (okd && okd.length ? '<div class="card"><b>✅ الأيام المأكدة في الشهر</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' + okd.map(function (x) { return '<button class="btn ' + (x.date === repDate ? 'g' : 'l') + ' mini" onclick="repDate=\'' + x.date + '\';repData=null;renderProdRep();loadProdRep()">' + x.date.slice(8) + '/' + x.date.slice(5, 7) + ' · ' + x.total + ' م³</button>'; }).join('') + '</div></div>' : '') +
-    (c ? '<div class="card" style="background:#eaf6ee"><b>✅ مأكدة من ' + esc(c.by) + '</b> <span class="muted">' + esc(c.at) + '</span></div>' : '');
+  if (S.role === 'acct') return (okd && okd.length ? '<div class="card"><b>✅ الأيام المأكدة في الشهر</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' + okd.map(function (x) { return '<button class="btn ' + (x.date === repDate ? 'g' : 'l') + ' mini" onclick="repDate=\'' + x.date + '\';repData=null;renderProdRep();loadProdRep()">' + (x.acc === 'ok' ? '🧾✅ ' : x.acc === 'note' ? '⚠️ ' : '') + x.date.slice(8) + '/' + x.date.slice(5, 7) + ' · ' + x.total + ' م³</button>'; }).join('') + '</div><div class="muted" style="font-size:12px;margin-top:4px">🧾✅ = راجعتها على البونات · ⚠️ = عليها ملاحظة</div></div>' : '') +
+    (c ? '<div class="card" style="background:#eaf6ee"><b>✅ مأكدة من المشرف ' + esc(c.by) + '</b> <span class="muted">' + esc(c.at) + '</span></div>' : '');
   if (S.guest) return c ? '<div class="card" style="background:#eaf6ee">✅ مأكدة من ' + esc(c.by) + ' — ' + esc(c.at) + '</div>' : '';
   if (!c) return '<div class="card" style="border:2px solid #27ae60"><b>🧾 تأكيد الإنتاجية للمحاسب</b><p class="muted" style="margin:4px 0 8px">بعد ما تراجع إنتاجية اليوم ده وتتأكد إنها خلصت ومظبوطة، أكدها عشان تظهر للمحاسب.</p><button class="btn g" onclick="prodOk(true)">✅ تأكيد إنتاجية يوم ' + esc(repDate) + '</button></div>';
   if (c.changed) return '<div class="card" style="border:2px solid #e67e22;background:#fff6e5"><b>⚠️ الإنتاجية اتعدلت بعد التأكيد</b><p class="muted" style="margin:4px 0 8px">اتأكدت ' + c.total + ' م³ (' + esc(c.by) + ' ' + esc(c.at) + ') ودلوقتي ' + c.nowTotal + ' م³ — المحاسب مش شايفها لحد ما تتأكد تاني.</p><button class="btn g" onclick="prodOk(true)">✅ أكدها تاني</button></div>';
-  return '<div class="card" style="background:#eaf6ee"><b>✅ مأكدة للمحاسب</b> — ' + esc(c.by) + ' <span class="muted">' + esc(c.at) + '</span>' + ((S.mgr || c.by === S.name) ? ' <button class="btn l mini" onclick="prodOk(false)">↩ إلغاء التأكيد</button>' : '') + '</div>';
+  var a = repData.acc, at = !a || a.changed ? '<div class="muted" style="margin-top:6px">🧾 لسه المحاسب مراجعهاش على البونات</div>' : a.ok ? '<div style="margin-top:6px;color:#1e7b3c"><b>🧾✅ المحاسب راجعها على البونات — تمام</b> <span class="muted">' + esc(a.by) + ' ' + esc(a.at) + '</span></div>'
+    : '<div style="margin-top:6px;background:#fff6e5;border-radius:8px;padding:6px"><b>⚠️ ملاحظة المحاسب (' + esc(a.by) + ' ' + esc(a.at) + '):</b><br>' + esc(a.note) + '<div class="muted" style="font-size:12px">صحح وبعدين أكد الإنتاجية تاني عشان المحاسب يراجعها من جديد</div>' + (S.guest ? '' : ' <button class="btn g mini" onclick="prodOk(true)">✅ اتصلحت — أكدها تاني</button>') + '</div>';
+  return '<div class="card" style="background:#eaf6ee"><b>✅ مأكدة للمحاسب</b> — ' + esc(c.by) + ' <span class="muted">' + esc(c.at) + '</span>' + ((S.mgr || c.by === S.name) ? ' <button class="btn l mini" onclick="prodOk(false)">↩ إلغاء التأكيد</button>' : '') + at + '</div>';
 }
+/** المحاسب: عربيات اليوم بالبون + زرار «راجعت على البونات» */
+function accHtml() {
+  var t = repData.trucks || [], a = repData.acc, tot = t.reduce(function (s, x) { return s + x.qty; }, 0);
+  // العربيات لكل عميل: رقم العربية + وقت الخروج + الكمية، وإجمالي كل عميل
+  var G = {}, order = []; t.forEach(function (x) { var k = x.client + (x.site ? ' — ' + x.site : ''); if (!G[k]) { G[k] = []; order.push(k); } G[k].push(x); });
+  var h = '<div class="card" style="padding:8px"><h3 style="margin:0 4px 6px">🧾 العربيات لكل عميل (' + t.length + ' عربية · ' + (Math.round(tot * 10) / 10) + ' م³)</h3>' +
+    order.map(function (k) { var L = G[k], q = L.reduce(function (s2, x) { return s2 + x.qty; }, 0);
+      return '<div style="margin-top:8px;border:1px solid #e3e8ef;border-radius:10px;overflow:hidden"><div style="background:#eef3f9;padding:6px 10px;display:flex;justify-content:space-between"><b>' + esc(k) + '</b><b>' + L.length + ' عربية · ' + (Math.round(q * 10) / 10) + ' م³</b></div>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:14px;text-align:center"><tr class="muted" style="font-size:12px"><td>م</td><td>العربية</td><td>الخروج</td><td>م³</td></tr>' +
+        L.map(function (x, i) { return '<tr style="border-top:1px solid #f0f3f7"><td>' + (i + 1) + '</td><td><b>' + esc(x.truck) + '</b></td><td>' + esc(x.exit) + '</td><td><b>' + x.qty + '</b></td></tr>'; }).join('') + '</table></div>'; }).join('') + '</div>';
+  if (a && !a.changed) h += a.ok ? '<div class="card" style="background:#eaf6ee"><b>🧾✅ راجعتها على البونات — تمام</b> <span class="muted">' + esc(a.at) + '</span> <button class="btn l mini" onclick="accOk(false)">↩ إلغاء</button></div>'
+    : '<div class="card" style="background:#fff6e5"><b>⚠️ ملاحظتك اتبعتت للمشرف والمدير</b> <span class="muted">' + esc(a.at) + '</span><br>' + esc(a.note) + '<div style="margin-top:6px"><button class="btn l mini" onclick="accOk(false)">↩ إلغاء الملاحظة</button></div></div>';
+  else h += '<div class="card" style="border:2px solid #27ae60"><b>بعد ما تراجع العربيات على البونات:</b><div class="g2" style="margin-top:8px"><button class="btn g" onclick="accOk(true)">✅ راجعت — الإنتاجية تمام</button><button class="btn y" onclick="accNote()">⚠️ فيه ملاحظة</button></div></div>';
+  return h;
+}
+function accCall(b, msg) { if (!navigator.onLine) return toast('محتاج نت'); b.action = 'prodacc'; b.code = S.code; b.date = repDate; api(b).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); repData = r; toast(msg); renderProdRep(); }).catch(function () { toast('⚠️ مشكلة في النت'); }); }
+function accOk(on) { if (on && !confirm('راجعت إنتاجية يوم ' + repDate + ' على البونات وكله مظبوط؟')) return; accCall({ on: on }, on ? '✅ اتسجلت المراجعة' : '↩ اتلغت'); }
+function accNote() { noteEd('الملاحظة على إنتاجية يوم ' + repDate + ' (مثلاً: العربية T12 لعميل الذهبيه كميتها 8 مش 9 / عربية ناقصة)', '', function (v) { v = String(v || '').trim(); if (!v) return toast('اكتب الملاحظة'); accCall({ on: true, note: v }, '⚠️ الملاحظة اتبعتت للمشرف والمدير'); }); }
 function prodOk(on) {
   if (gNo()) return;
   if (on && !confirm('تأكيد إنتاجية يوم ' + repDate + '؟\n\nبعد التأكيد هتظهر للمحاسب. لو حد عدّل فيها بعد كده، التأكيد هيبطل لحد ما تأكدها تاني.')) return;
@@ -3036,7 +3057,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v149', updShown = false;
+var APP_V = 'site-sheet-v151', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
