@@ -477,14 +477,16 @@ function restoreMine(announce) {
   api({ action: 'open', code: S.code }).then(function (r) {
     if (!r || !r.ok) return;
     S.openCache = r.open || [];
-    var mine = (r.open || []).filter(function (o) { return o.owner === S.name && !S.reports[o.repId]; });
+    // صبة عندي مقفولة والمدير فتحها تاني (اتقفلت بالغلط) → ترجع مفتوحة على الموبايل
+    var mine = (r.open || []).filter(function (o) { var L = S.reports[o.repId]; return sameName(o.owner, S.name) && (!L || ((L.final || L.closedSynced) && !L.handedTo)); });
     if (!mine.length) return;
     var n = 0;
     (function next() {
       if (!mine.length) { save(); if (view === 'home') render(); if (n && announce !== null) toast('✅ رجعتلك ' + n + ' صبة شغالة من السيرفر'); return; }
       var o = mine.shift();
       api({ action: 'takeover', code: S.code, repId: o.repId }).then(function (t) {
-        if (t && t.ok) { var now = Date.now(); S.reports[o.repId] = { id: o.repId, created: t.created || now, sid: t.sid, data: t.data, updatedAt: now, syncedAt: now, lastPing: 0 };
+        if (t && t.ok) { var now = Date.now(), was = S.reports[o.repId]; S.reports[o.repId] = { id: o.repId, created: t.created || (was && was.created) || now, sid: t.sid, data: t.data, updatedAt: now, syncedAt: now, lastPing: 0 };
+          if (was) toast('🔓 صبة ' + ((t.data && t.data.header && t.data.header.client) || '') + ' اتفتحت تاني — كمّل فيها');
           if (S.order.indexOf(o.repId) < 0) S.order.push(o.repId); n++; }
         next();
       }).catch(next);
@@ -1883,10 +1885,38 @@ function wcLoad() {
   api({ action: 'wh', code: S.code, op: 'cons', from: wc.from, to: wc.to }).then(function (r) { wc.busy = false; wc.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' }; if (r && r.ok) { wc.from = r.from; wc.to = r.to; } renderWh(); })
     .catch(function () { wc.busy = false; wc.d = { err: 'مشكلة في النت' }; renderWh(); });
 }
+// 📥 استيراد توريدات الخامات من شيت أمين المخزن (Movement)
+function loadXLSX() { return window.XLSX ? Promise.resolve(window.XLSX) : new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = function () { ok(window.XLSX); }; sc.onerror = function () { no(new Error('مقدرتش أحمّل قارئ الإكسيل — اتأكد من النت')); }; document.head.appendChild(sc); }); }
+function whImpPick() { var i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.xls'; i.onchange = function () { if (i.files[0]) whImpRead(i.files[0]); }; i.click(); }
+function whImpRead(f) {
+  toast('⏳ بيقرا الشيت…');
+  loadXLSX().then(function (X) { return f.arrayBuffer().then(function (buf) { return X.read(buf, { type: 'array', cellDates: true, sheets: ['Movement'] }); }); }).then(function (wb) {
+    var ws = wb.Sheets.Movement || wb.Sheets[wb.SheetNames.filter(function (n) { return /movement|حركة|توريد/i.test(n); })[0]]; if (!ws) return alert('مالقيتش شيت «Movement» في الملف');
+    var A = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }), hr = -1;
+    for (var i = 0; i < Math.min(A.length, 30); i++) { var r = A[i].map(function (x) { return String(x).trim(); }); if (r.indexOf('التاريخ') >= 0 && r.indexOf('النوع') >= 0) { hr = i; break; } }
+    if (hr < 0) return alert('مالقيتش صف العناوين (التاريخ / النوع) في شيت Movement');
+    var H = A[hr].map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); }), col = function (re) { for (var k = 0; k < H.length; k++) if (re.test(H[k])) return k; return -1; };
+    var C = { n: col(/^م$/), date: col(/^التاريخ$/), sup: col(/^المورد$/), src: col(/^الجهة$/), mat: col(/^النوع$/), addno: col(/اذن|إذن/), truck: col(/السيارة/), ticket: col(/بون/), tons: col(/اجمالي|إجمالي/), disc: col(/الخصم/), sap: col(/SAP/i), note: col(/ملاحظات/) };
+    var mats = (whD && whD.mats) || ['سن 1', 'سن 2', 'رمل', 'سولار'], all = [];
+    var dstr = function (v) { if (v instanceof Date) return v.getFullYear() + '-' + pad(v.getMonth() + 1) + '-' + pad(v.getDate()); var m = String(v).match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/); return m ? m[3] + '-' + pad(+m[2]) + '-' + pad(+m[1]) : ''; };
+    var sv = function (r, k) { if (C[k] < 0) return ''; var v = r[C[k]]; return v === null || v === undefined ? '' : String(v).trim(); };
+    A.slice(hr + 1).forEach(function (r) { var mat = sv(r, 'mat'), dt = dstr(r[C.date]); if (!dt || mats.indexOf(mat) < 0) return; var g = +String(r[C.tons]).replace(',', '.'); if (!(g > 0)) return;
+      all.push({ n: sv(r, 'n'), date: dt, mat: mat, sup: sv(r, 'sup'), src: sv(r, 'src'), addno: sv(r, 'addno'), truck: sv(r, 'truck'), ticket: sv(r, 'ticket'), tons: g, disc: +sv(r, 'disc') || 0, sap: sv(r, 'sap'), note: 'مستخلص المخزن م ' + sv(r, 'n') + (sv(r, 'note') ? ' · ' + sv(r, 'note') : '') }); });
+    if (!all.length) return alert('مالقيتش توريدات ' + mats.join(' / ') + ' في الشيت');
+    var months = {}; all.forEach(function (x) { months[x.date.slice(0, 7)] = 1; }); var ml = Object.keys(months).sort(), def = ml.indexOf(today().slice(0, 7)) >= 0 ? today().slice(0, 7) : ml[ml.length - 1];
+    var mo = prompt('الشهور اللي في الشيت: ' + ml.join(' ، ') + '\n\nتستورد أنهي شهر؟', def); if (!mo) return; mo = mo.trim();
+    var L = all.filter(function (x) { return x.date.slice(0, 7) === mo; }); if (!L.length) return alert('مفيش توريدات في ' + mo);
+    var sm = {}; L.forEach(function (x) { var o = sm[x.mat] = sm[x.mat] || { n: 0, q: 0 }; o.n++; o.q += x.tons; });
+    var txt = Object.keys(sm).map(function (k) { return '• ' + k + ': ' + sm[k].n + ' نقلة · ' + Math.round(sm[k].q * 100) / 100 + (k === 'سولار' ? ' لتر' : ' طن'); }).join('\n');
+    if (!confirm('📥 توريدات ' + mo + ' من شيت المخزن (' + L[0].date + ' لـ ' + L[L.length - 1].date + '):\n\n' + txt + '\n\nأي سطر متسجل قبل كده (نفس اليوم والخامة والبون والوزن) هيتساب.\nأضيفهم؟')) return;
+    toast('⏳ بيضيف ' + L.length + ' سطر…');
+    whCall({ op: 'rawimport', items: L }).then(function (r) { if (r && r.imp) alert('✅ اتضاف ' + r.imp.add + ' سطر' + (r.imp.skip ? '\n↩️ ' + r.imp.skip + ' متسجلين قبل كده اتسابوا' : '') + (r.imp.bad.length ? '\n⚠️ ' + r.imp.bad.length + ' سطر ناقص (مورد/تاريخ): ' + r.imp.bad.slice(0, 5).join('، ') : '')); wc.d = null; renderWh(); });
+  }).catch(function (e) { alert('⚠️ ' + (e.message || e)); });
+}
 function whConsHtml() {
   if (!wc.d && !wc.busy) setTimeout(wcLoad, 30);
   var td = today(), m0 = td.slice(0, 8) + '01';
-  var h = '<div class="card"><h3 style="margin-top:0">📊 استهلاك الخامات</h3><div class="g2"><div><label>من</label><input type="date" value="' + esc(wc.from || m0) + '" max="' + td + '" onchange="wc.from=this.value;wcLoad()"></div><div><label>لحد</label><input type="date" value="' + esc(wc.to || td) + '" max="' + td + '" onchange="wc.to=this.value;wcLoad()"></div></div>' +
+  var h = (S.guest ? '' : '<div style="padding:0 10px 6px"><button class="btn l" onclick="whImpPick()">📥 استيراد توريدات (سن / رمل / سولار) من شيت المخزن</button></div>') + '<div class="card"><h3 style="margin-top:0">📊 استهلاك الخامات</h3><div class="g2"><div><label>من</label><input type="date" value="' + esc(wc.from || m0) + '" max="' + td + '" onchange="wc.from=this.value;wcLoad()"></div><div><label>لحد</label><input type="date" value="' + esc(wc.to || td) + '" max="' + td + '" onchange="wc.to=this.value;wcLoad()"></div></div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn l mini" onclick="wcSet(today(),today())">النهارده</button><button class="btn l mini" onclick="wcSet(wcDay(-1),wcDay(-1))">امبارح</button><button class="btn l mini" onclick="wcSet(\'' + m0 + '\',today())">الشهر ده</button><button class="btn l mini" onclick="wcSet(wcDay(-6),today())">آخر 7 أيام</button></div><button class="btn" style="margin-top:8px;background:#1e7b3c" onclick="whBookX()">📥 Excel دفتر المخزن (أرصدة + استهلاك كل عميل + توريدات)</button></div>';
   var d = wc.d;
   if (!d) return h + '<p class="center muted">⏳ بيحسب…</p>';
@@ -2382,6 +2412,11 @@ function mgrSplitGo(sid) { if (gNo()) return;
     if (!r || !r.ok) return alert('⚠️ ' + ((r && r.error) || 'السيرفر رجّع رد غلط — اتأكد إن Code.gs الجديد اتنشر'));
     toast('✅ اتعمل شيت #' + r.sid); viewPour(r.sid);
   }).catch(function () { toast('❌ محتاج نت'); });
+}
+function mgrReopen(sid) { if (gNo()) return;
+  var why = prompt('🔓 تفتح الصبة #' + sid + ' تاني عشان الفني يكمل فيها؟\nاكتب السبب:', 'الفني قفلها بالغلط والصب لسه شغال'); if (why === null) return;
+  api({ action: 'mgrreopen', code: S.code, sid: sid, why: why }).then(function (r) { if (!r || !r.ok) return alert('⚠️ ' + ((r && r.error) || 'مشكلة'));
+    alert('🔓 الصبة #' + sid + ' اتفتحت تاني.\n\nخلي الفني' + (r.owner ? ' (' + r.owner + ')' : '') + ' يدوس «🔄 تحديث» في الشاشة الرئيسية وهترجعله مفتوحة يكمل فيها.\nولو كان فتح صبة جديدة فاضية يمسحها بـ 🗑.'); viewPour(sid); }).catch(function () { toast('❌ محتاج نت'); });
 }
 function mgrClose(sid) { if (gNo()) return;
   var why = prompt('الصبة #' + sid + ' هتتقفل على إنها خلصت (الفني مقفلهاش).\nاكتب السبب:', 'الصبة خلصت والفني مقفلهاش');
@@ -2917,7 +2952,7 @@ function viewPour(sid) {
     h += '<div style="padding:6px 10px 0">' + xlsxBtn('site', sid, 'Excel السايت شيت') + '</div>';
     if (S.mgr) { splitData = d; h += '<div style="padding:0 10px 6px" class="g2"><button class="btn l" onclick="mgrSplit(' + sid + ')">✂️ عربيات لعميل تاني ← شيت جديد</button><button class="btn l" onclick="mgrRestore(' + sid + ')">♻️ رجّع عربيات اتمسحت</button></div>'; }
     if (S.mgr) h += '<div style="padding:0 10px" class="g2"><button class="btn g" onclick="mgrOpenPour(' + sid + ')">👁 افتحها زي الفني / عدّل</button>' +
-      (d.qa ? '<span class="st f" style="text-align:center;padding:10px">✅ معتمدة — ' + esc(d.qa.name) + '</span>' : r.status === 'مأكد' ? '<button class="btn" onclick="mgrApprove(' + sid + ')">✅ اعتماد</button>' : '<button class="btn r" onclick="mgrClose(' + sid + ')">🔒 قفل الصبة (خلصت)</button>') + '</div>' +
+      (d.qa ? '<span class="st f" style="text-align:center;padding:10px">✅ معتمدة — ' + esc(d.qa.name) + '</span>' : r.status === 'مأكد' ? '<button class="btn" onclick="mgrApprove(' + sid + ')">✅ اعتماد</button><button class="btn l" style="grid-column:1/-1" onclick="mgrReopen(' + sid + ')">🔓 افتحها تاني (الفني قفلها بالغلط)</button>' : '<button class="btn r" onclick="mgrClose(' + sid + ')">🔒 قفل الصبة (خلصت)</button>') + '</div>' +
       ((d.edits || []).length ? '<div class="card"><b>✏️ تعديلات المدير:</b><br>' + d.edits.map(function (e) { return '<span class="muted">' + esc(e.at) + ' — ' + esc(e.by) + ': ' + esc(e.what) + '</span>'; }).join('<br>') + '</div>' : '');
     h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="viewPour(' + sid + ')">🔄 تحديث</button><button class="btn l" onclick="showPours()">رجوع</button></div>';
     view = 'pour'; document.getElementById('app').innerHTML = h; window.scrollTo(0, 0);
@@ -3384,7 +3419,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v179', updShown = false;
+var APP_V = 'site-sheet-v181', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
