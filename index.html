@@ -1562,9 +1562,8 @@ function sadmSet(k, f, v) { sadmEdit[k] = sadmEdit[k] || {}; sadmEdit[k][f] = v;
 function sadmHtml(R) {
   var G = R.rows.filter(function (g) { return g.sadmFirst !== false && g.akey; });
   if (!G.length) return '';
-  if (repDate >= today()) return '<div class="card"><h3>🧴 إضافات الموقع</h3><p class="muted">بتتكتب بعد 12 بالليل لما اليوم يخلص — اختار تاريخ امبارح من فوق.</p></div>';
-  var types = admTypeList();
-  return '<div class="card"><h3>🧴 إضافات الموقع' + (dayLockedC(repDate) ? ' 🔒' : '') + '</h3>' + (dayLockedC(repDate) ? '<p style="color:#b9770e;margin:0 0 6px">اليوم ده اتقفل — أي تعديل هيتبعت للمدير يوافق عليه.</p>' : '') + '<p class="muted" style="margin-top:0">لكل عميل وخلطة (ولو على كذا مضخة: لكل مضخة): إجمالي الإضافة اللي اتحطت في الموقع اليوم ده (لتر). فاضي أو 0 = مفيش.</p>' +
+  var types = admTypeList();   // بتتكتب لما الوردية تخلص — حتى لو قبل 12 بالليل
+  return '<div class="card"><h3>🧴 إضافات الموقع' + (dayLockedC(repDate) ? ' 🔒' : '') + '</h3>' + (repDate >= today() ? '<p class="muted" style="margin:0 0 6px;font-size:13px">اليوم لسه ماخلصش — اكتب إضافة كل عميل لما صبّه يخلص. لو خرجتله عربيات تانية بعد كده عدّل الرقم.</p>' : '') + (dayLockedC(repDate) ? '<p style="color:#b9770e;margin:0 0 6px">اليوم ده اتقفل — أي تعديل هيتبعت للمدير يوافق عليه.</p>' : '') + '<p class="muted" style="margin-top:0">لكل عميل وخلطة (ولو على كذا مضخة: لكل مضخة): إجمالي الإضافة اللي اتحطت في الموقع اليوم ده (لتر). فاضي أو 0 = مفيش.</p>' +
     G.map(function (g, i) {
       var e = sadmEdit[g.akey] || {}, t = e.t !== undefined ? e.t : (g.sadmT || ''), l = e.l !== undefined ? e.l : (g.sadmL || '');
       var o = types.slice(); if (t && o.indexOf(t) < 0) o.unshift(t);
@@ -2481,7 +2480,7 @@ function admFields(f) {
   var types = admTypeList();
   function sel(k, v) { var o = types.slice(); if (v && o.indexOf(v) < 0) o.unshift(v); return '<select onchange="sf(\'' + k + '\',this.value);renderSupForm()"><option value="">—</option>' + o.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>'; }
   var kg = (+f.adm_kg || 0) * (+f.qty_m3 || 0);
-  return '<p class="muted" style="margin:8px 0 4px;background:#f4f8fb;padding:6px;border-radius:8px">إضافات الموقع بتتكتب للصبة كلها من «📊 الإنتاجية» بعد 12 بالليل. إضافة المحطة بتتخصم لوحدها من سجل مراقبة الإنتاج (QC-F-25) للعميل ده — ولو فيه تعديل بتتحسب من العربيات اللي خرجت بعد وقته.' + (kg ? ' (حالياً ~' + Math.round(kg * 10) / 10 + ' كجم ' + esc(f.adm_t || '') + ')' : '') + '</p>';
+  return '<p class="muted" style="margin:8px 0 4px;background:#f4f8fb;padding:6px;border-radius:8px">إضافات الموقع بتتكتب للصبة كلها من «📊 الإنتاجية» لما الوردية تخلص. إضافة المحطة بتتخصم لوحدها من سجل مراقبة الإنتاج (QC-F-25) للعميل ده — ولو فيه تعديل بتتحسب من العربيات اللي خرجت بعد وقته.' + (kg ? ' (حالياً ~' + Math.round(kg * 10) / 10 + ' كجم ' + esc(f.adm_t || '') + ')' : '') + '</p>';
 }
 function admCards() {
   var A = S.admix || [];
@@ -3506,7 +3505,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v190', updShown = false;
+var APP_V = 'site-sheet-v191', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
