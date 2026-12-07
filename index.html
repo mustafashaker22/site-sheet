@@ -2757,7 +2757,7 @@ function renderSup() {
   }).join('') + '<div class="muted" style="margin-top:4px">الفني اتبلّغ كمان. لو العربية عطلت أو راحت مكان تاني عدّلها من الخروج.</div></div>' + h;
   var ti = (S.tiss || []);
   if (ti.length) h = '<div class="card" style="border:2px solid #c0392b;background:#fdf2f2"><b>✏️ فنيين عندهم حاجة محتاجة تتراجع:</b>' + ti.map(function (e) {
-    return '<div style="padding:6px 0;border-bottom:1px solid #f2caca"><b>' + esc(e.tech) + '</b> — ' + esc(e.client) + (e.site ? ' (' + esc(e.site) + ')' : '') + e.list.map(function (t, j) {
+    return '<div style="padding:6px 0;border-bottom:1px solid #f2caca"><b>' + esc(e.tech) + '</b>' + (e.was ? ' <span class="muted" style="font-size:12px">(استلم من ' + esc(e.was) + ')</span>' : '') + ' — ' + esc(e.client) + (e.site ? ' (' + esc(e.site) + ')' : '') + e.list.map(function (t, j) {
       var a = (e.ack || {})[t] || {};
       return '<div style="font-size:13px;padding:3px 0">' + esc(t) + '<br>' + (a.t ? '<span class="st f">الفني أكد إنه صح</span> ' : '') +
         (a.s ? '<span class="muted">✅ اتأكدت</span>' : '<button class="btn l mini" onclick="ackSup(' + e.sid + ',this)" data-t="' + esc(t) + '">✅ اتأكدت — الوقت تمام</button>') + '</div>';
@@ -2789,7 +2789,7 @@ function renderSup() {
       '<div class="g2"><button class="btn g" onclick="saveShifts()">✅ تأكيد</button><button class="btn l" onclick="shEdit=false;render()">إلغاء</button></div></div>' + h;
   } else h = '<div style="padding:6px 10px"><button class="btn ' + (si.confirmed ? 'l' : 'r') + '" onclick="setShifts()">' + (si.confirmed ?
     '⏰ تسليم الوردية النهارده: 🌅 ' + esc((si.shifts || []).filter(function (t) { return t < '12:00'; })[0] || '—') + ' · 🌙 ' + esc((si.shifts || []).filter(function (t) { return t >= '12:00'; })[0] || '—') + ' <span style="font-size:12px">✅ ' + esc(si.by || '') + ' ' + esc(si.at || '') + '</span>' :
-    '⏰ أكّد مواعيد تسليم الوردية النهارده') + '</button></div>' + h;
+    '⏰ أكّد مواعيد تسليم الوردية النهارده') + '</button></div>' + shiftWarnHtml(si) + h;
   var list = dlList();
   h += '<div class="card" style="padding:8px 10px;display:flex;gap:6px;align-items:center"><button class="btn l" style="padding:6px 12px" onclick="dlShift(-1)">◀</button>' +
     '<input type="date" value="' + esc(dlDate || today()) + '" max="' + esc(today()) + '" onchange="dlSet(this.value)" style="flex:1;text-align:center">' +
@@ -3082,6 +3082,20 @@ function siloSwitchGo() { if (gNo()) return;
     var ad = r.adj && r.adj.added && r.adj.added.length ? '\n\n🧪 اتضاف سطر تعديل في QC-F-25 لـ: ' + r.adj.added.join('، ') + '\n(مكتوب فيه التعديل من أنهي عربية)' : '';
     if (ad || (r.adj && r.adj.full && r.adj.full.length)) alert('✅ شغالين من سايلو ' + siloTxt(r.curSilo.s) + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : '') + ad + (r.adj && r.adj.full && r.adj.full.length ? '\n\n⚠️ مقدرتش أضيف تعديل لـ ' + r.adj.full.join('، ') + ' — عندهم 3 تعديلات.' : '')); else toast('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : ''));
   }).catch(function () { swBusy = false; toast('❌ مشكلة في النت'); });
+}
+// ⏰ قبل تسليم الوردية بساعة: المشرف يراجع مع الفنيين اللي ماشيين (تنبيهاتهم + الصبات المفتوحة اللي لازم تتسلم)
+var supOpen = { at: 0, list: [] };
+function shiftWarnHtml(si) {
+  if (!si || !si.confirmed || !(si.shifts || []).length || S.guest) return '';
+  var d = new Date(), now = d.getHours() * 60 + d.getMinutes(), best = null;
+  si.shifts.forEach(function (t) { var m = hm2m(t); if (m === null) return; var left = (m - now + 1440) % 1440; if (left <= 60 && (best === null || left < best.left)) best = { t: t, left: left }; });
+  if (!best) return '';
+  if (Date.now() - supOpen.at > 120000 && navigator.onLine) { supOpen.at = Date.now(); api({ action: 'open', code: S.code }).then(function (r) { if (r && r.ok) { supOpen.list = r.open || []; render(); } }).catch(function () {}); }
+  var ti = S.tiss || [], op = supOpen.list || [];
+  return '<div class="card" style="border:2px solid #b9770e;background:#fff8ef"><b>⏰ تسليم الوردية ' + esc(best.t) + ' — فاضل ' + best.left + ' دقيقة</b>' +
+    '<div class="muted" style="font-size:13px;margin:4px 0">راجع مع الفنيين اللي ماشيين قبل ما يمشوا:</div>' +
+    (ti.length ? '<div style="font-size:14px">✏️ <b>تنبيهات لسه متراجعتش:</b> ' + ti.map(function (e) { return esc(e.tech) + ' (' + e.list.length + ')'; }).join('، ') + ' — تحت في الكارت الأحمر</div>' : '<div style="font-size:14px;color:#1e7b3c">✅ مفيش تنبيهات للفنيين مستنية</div>') +
+    (op.length ? '<div style="font-size:14px;margin-top:4px">🔁 <b>صبات مفتوحة</b> (الفني اللي جاي يدوس «استلام صبة شغالة»):<br>' + op.map(function (o) { return '• #' + o.sid + ' ' + esc(o.client) + ' — ' + esc(o.owner); }).join('<br>') + '</div>' : '') + '</div>';
 }
 function newDispatch() {
   var last = S.disp[S.disp.length - 1] || {};
@@ -3488,7 +3502,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v187', updShown = false;
+var APP_V = 'site-sheet-v189', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
