@@ -982,6 +982,10 @@ function ackIss(i) { if (gNo()) return;
     cur.iack = cur.iack || {}; cur.iack[t] = { t: r.t, s: r.s }; if (r.done) cur.issues = cur.issues.filter(function (x) { return x !== t; }); save(); toast(r.done ? '✅ التنبيه اتقفل' : '✅ اتبعت للمشرف يأكد'); renderReport();
   }).catch(function () { toast('⚠️ مشكلة في النت'); });
 }
+function ackClear(sid) { if (gNo()) return;
+  if (!confirm(sid ? 'تلغي تنبيهات الصبة #' + sid + '؟ هتتشال عند الفني والمشرف.' : 'تلغي كل تنبيهات الفنيين الموجودة دلوقتي؟ هتتشال عند الفنيين والمشرفين.')) return;
+  api({ action: 'ackclear', code: S.code, sid: sid || '' }).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); S.tiss = r.tiss || []; save(); render(); toast('🗑 اتلغى ' + r.n + ' تنبيه'); }).catch(function () { toast('⚠️ مشكلة في النت'); });
+}
 function ackSup(sid, el) { if (gNo()) return;
   var t = el.dataset.t; if (!navigator.onLine) return toast('محتاج نت');
   if (!confirm('متأكد إن البيانات دي صح؟\n' + t)) return;
@@ -2756,8 +2760,8 @@ function renderSup() {
       '<br><span class="muted" style="font-size:13px">' + (e.tech ? 'الفني: ' + esc(e.tech) + ' · ' : '') + 'خرّجها: ' + esc(e.by || '') + '</span></div>';
   }).join('') + '<div class="muted" style="margin-top:4px">الفني اتبلّغ كمان. لو العربية عطلت أو راحت مكان تاني عدّلها من الخروج.</div></div>' + h;
   var ti = (S.tiss || []);
-  if (ti.length) h = '<div class="card" style="border:2px solid #c0392b;background:#fdf2f2"><b>✏️ فنيين عندهم حاجة محتاجة تتراجع:</b>' + ti.map(function (e) {
-    return '<div style="padding:6px 0;border-bottom:1px solid #f2caca"><b>' + esc(e.tech) + '</b>' + (e.was ? ' <span class="muted" style="font-size:12px">(استلم من ' + esc(e.was) + ')</span>' : '') + ' — ' + esc(e.client) + (e.site ? ' (' + esc(e.site) + ')' : '') + e.list.map(function (t, j) {
+  if (ti.length) h = '<div class="card" style="border:2px solid #c0392b;background:#fdf2f2"><b>✏️ فنيين عندهم حاجة محتاجة تتراجع:</b>' + (S.mgr && !S.guest ? ' <button class="btn l mini" style="width:auto;padding:3px 10px" onclick="ackClear(0)">🗑 إلغاء الكل</button>' : '') + ti.map(function (e) {
+    return '<div style="padding:6px 0;border-bottom:1px solid #f2caca">' + (S.mgr && !S.guest ? '<button class="mini" style="float:left" onclick="ackClear(' + e.sid + ')">🗑 إلغاء</button>' : '') + '<b>' + esc(e.tech) + '</b>' + (e.was ? ' <span class="muted" style="font-size:12px">(استلم من ' + esc(e.was) + ')</span>' : '') + ' — ' + esc(e.client) + (e.site ? ' (' + esc(e.site) + ')' : '') + e.list.map(function (t, j) {
       var a = (e.ack || {})[t] || {};
       return '<div style="font-size:13px;padding:3px 0">' + esc(t) + '<br>' + (a.t ? '<span class="st f">الفني أكد إنه صح</span> ' : '') +
         (a.s ? '<span class="muted">✅ اتأكدت</span>' : '<button class="btn l mini" onclick="ackSup(' + e.sid + ',this)" data-t="' + esc(t) + '">✅ اتأكدت — الوقت تمام</button>') + '</div>';
@@ -3502,7 +3506,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v189', updShown = false;
+var APP_V = 'site-sheet-v190', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
