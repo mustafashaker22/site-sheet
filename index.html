@@ -3233,6 +3233,24 @@ function ordInfo(f) {
   var o = +f.ord || mx, cum = L.filter(function (x) { return (+x.ord || 1) === o; }).reduce(function (a, x) { return a + (+x.qty_m3 || 0); }, 0);
   return { mx: mx, ord: o, cum: Math.round(cum * 10) / 10, n: L.length };
 }
+function ordAsk(f) {
+  var o = ordInfo(f); if (!o.n || !o.cum) return false;
+  var q = +String(f.qty_m3 || '').replace(',', '.') || 0, r1 = function (x) { return Math.round(x * 10) / 10; };
+  var old = document.getElementById('ordAsk'); if (old) old.remove();
+  var d = document.createElement('div'); d.id = 'ordAsk';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center;padding:14px';
+  d.innerHTML = '<div style="background:#fff;border-radius:14px;padding:16px;max-width:420px;width:100%">' +
+    '<h3 style="margin:0 0 6px">🧾 بون ' + esc(f.client) + (f.site ? ' — ' + esc(f.site) : '') + '</h3>' +
+    '<p style="margin:0 0 12px">خرج لنفس العميل والجهد في الطلبية دي <b>' + o.cum + ' م³</b>.</p>' +
+    '<button class="btn g" id="oaSame" style="margin-bottom:8px;font-size:17px">➕ تكملة نفس البون ← الكمية الجديدة <b>' + r1(o.cum + q) + ' م³</b></button>' +
+    '<button class="btn y" id="oaNew" style="margin-bottom:8px">🆕 بون جديد (طلبية جديدة) ← الكمية <b>' + r1(q) + ' م³</b></button>' +
+    '<button class="btn l" id="oaNo">رجوع</button></div>';
+  document.body.appendChild(d);
+  d.querySelector('#oaSame').onclick = function () { d.remove(); f.ordAsked = 1; f.ord = o.ord; saveDispatch(); };
+  d.querySelector('#oaNew').onclick = function () { d.remove(); f.ordAsked = 1; f.ord = o.mx + 1; saveDispatch(); };
+  d.querySelector('#oaNo').onclick = function () { d.remove(); };
+  return true;
+}
 function ordBox(f) {
   if (!f.client || !f.grade) return '';
   var o = ordInfo(f), q = +String(f.qty_m3 || '').replace(',', '.') || 0, nw = o.ord > o.mx;
@@ -3273,6 +3291,8 @@ function saveDispatch() { if (gNo()) return;
     var need = mixAsk(f); if (need) return;
   }
   if (f.client) { S.modeMem = S.modeMem || {}; S.modeMem[f.client + '|' + (f.site || '')] = { notech: !!f.notech, method: f.method, pump: f.pump }; }
+  // 🧾 البون: عربية جديدة لعميل خرجله قبل كده النهارده — تكمّل نفس البون (الكمية الجديدة) ولا بون جديد؟
+  if (!f.cancelled && !f.ordAsked && !f.ord && f.client && f.grade && !S.disp.some(function (x) { return x.id === f.id; }) && ordAsk(f)) return;
   if (!f.cancelled && f.client && f.grade) f.ord = ordInfo(f).ord;   // رقم الطلبية بيتحفظ مع العربية
   f.synced = false;
   var i = S.disp.map(function (x) { return x.id; }).indexOf(f.id);
@@ -3468,7 +3488,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v186', updShown = false;
+var APP_V = 'site-sheet-v187', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
