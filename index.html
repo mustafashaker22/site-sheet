@@ -1606,9 +1606,9 @@ function renderProdRep() {
     var R = repData.rep;
     h += '<!--CONF-->';
     h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + (S.role === 'acct' ? ' يوم مأكد' : ' يوم من الشهر') + '</div>' : '') + '</div></div></div>' +
-      '<div class="card"><table style="width:100%;border-collapse:collapse;font-size:.9em"><tr style="background:#eef1f4"><th>العميل</th><th>الموقع</th><th>الخلطة</th><th>م³</th><th>إضافة</th><th>المضخات</th></tr>' +
+      '<div class="card"><table style="width:100%;border-collapse:collapse;font-size:.9em"><tr style="background:#eef1f4"><th>العميل</th><th>الموقع</th><th>الجهد</th><th>م³</th><th>إضافة</th><th>المضخات</th></tr>' +
       R.rows.map(function (g) {
-        return '<tr style="border-bottom:1px solid #eee;cursor:pointer" data-c="' + esc(g.fullClient || g.client) + '"' + (S.role === 'acct' ? '' : ' onclick="dlGo(repDate,this.dataset.c)"') + '><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.mix || '') + '</td><td><b>' + g.qty + '</b></td><td>' + esc(g.adm) + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
+        return '<tr style="border-bottom:1px solid #eee;cursor:pointer" data-c="' + esc(g.fullClient || g.client) + '"' + (S.role === 'acct' ? '' : ' onclick="dlGo(repDate,this.dataset.c)"') + '><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.grade && g.cement ? g.grade + '/' + g.cement : (g.grade || g.mix || '')) + ((g.ord || 1) > 1 || R.rows.some(function (x) { return x !== g && x.client === g.client && x.site === g.site && x.mix === g.mix && (x.ord || 1) !== (g.ord || 1); }) ? '<br><span class="muted">طلبية ' + (g.ord || 1) + '</span>' : '') + '</td><td><b>' + g.qty + '</b></td><td>' + esc(g.adm) + (g.adm2 ? '<br><span class="muted">+ ' + esc(g.adm2) + ' ' + esc(g.admT2 || '') + '</span>' : '') + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
           Object.keys(g.pumps).map(function (p) { return esc(p) + ': ' + g.pumps[p]; }).join('<br>') + '</td></tr>';
       }).join('') + '</table>' + (R.rows.length ? '' : '<p class="center muted">مفيش عربيات اليوم ده</p>') +
       (R.rows.length && S.role !== 'acct' ? '<p class="muted" style="margin:6px 0 0">👆 دوس على أي سطر تطلعلك عربياته بمواعيدها وتعدّل.</p>' : '') +
@@ -1617,7 +1617,7 @@ function renderProdRep() {
       (repData.url ? '<div style="padding:0 10px"><a class="btn g big" style="display:block;text-align:center;text-decoration:none;padding:12px" target="_blank" href="' + esc(repData.url) + '">🖨 طباعة التقرير (F-01-13)</a></div>' : '') +
       '<div class="g2" style="padding:6px 10px 0">' + xlsxBtn('prodrep', repDate, 'Excel التقرير') + (S.role === 'acct' ? '<span></span>' : xlsxBtn('day', repDate, 'كل تقارير اليوم')) + '</div>';
   }
-  if (repData && !repData.err) h = h.replace('<!--CONF-->', confHtml());
+  if (repData && !repData.err) h = h.replace('<!--CONF-->', ordFixHtml() + confHtml());
   if (S.role === 'acct' && repData && repData.rep && !repData.locked) h = h.replace('<!--ACC-->', accHtml());
   h += S.role === 'acct' ? '<div style="padding:10px" class="g2"><button class="btn l" onclick="repData=null;renderProdRep();loadProdRep()">🔄 تحديث</button><button class="btn l" onclick="logout()">خروج</button></div>'
     : '<div style="padding:10px"><button class="btn l" style="width:100%" onclick="view=\'home\';render()">رجوع</button></div>';
@@ -1635,19 +1635,43 @@ function confHtml() {
     : '<div style="margin-top:6px;background:#fff6e5;border-radius:8px;padding:6px"><b>⚠️ ملاحظة المحاسب (' + esc(a.by) + ' ' + esc(a.at) + '):</b><br>' + esc(a.note) + '<div class="muted" style="font-size:12px">صحح وبعدين أكد الإنتاجية تاني عشان المحاسب يراجعها من جديد</div>' + (S.guest ? '' : ' <button class="btn g mini" onclick="prodOk(true)">✅ اتصلحت — أكدها تاني</button>') + '</div>';
   return '<div class="card" style="background:#eaf6ee"><b>✅ مأكدة للمحاسب</b> — ' + esc(c.by) + ' <span class="muted">' + esc(c.at) + '</span>' + ((S.mgr || c.by === S.name) ? ' <button class="btn l mini" onclick="prodOk(false)">↩ إلغاء التأكيد</button>' : '') + at + '</div>';
 }
+/** 🧾 المشرف: مراجعة الطلبيات قبل تأكيد الإنتاجية — تقسيم أو ضم */
+var ordOpen = false;
+function ordFixHtml() {
+  var t = repData.trucks || []; if (!t.length || S.role !== 'sup' || S.guest) return '';
+  var G = {}, order = []; t.forEach(function (x) { var k = (x.disp || x.client) + '  ·  جهد ' + (x.gl || x.grade); if (!G[k]) { G[k] = []; order.push(k); } G[k].push(x); });
+  order = order.filter(function (k) { return G[k].length > 1; }); if (!order.length) return '';
+  var nOrd = order.filter(function (k) { return G[k].some(function (x) { return (x.ord || 1) > 1; }); }).length;
+  var h = '<div class="card" style="padding:8px"><div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="ordOpen=!ordOpen;renderProdRep()"><b>🧾 مراجعة الطلبيات (البونات) قبل التأكيد' + (nOrd ? ' · ' + nOrd + ' عميل فيه أكتر من طلبية' : '') + '</b><span class="muted">' + (ordOpen ? '▲' : '▼') + '</span></div>';
+  if (!ordOpen) return h + '<div class="muted" style="font-size:12px">لو نسيت تدوس «طلبية جديدة» وقت الخروج، صلحها من هنا.</div></div>';
+  return h + order.map(function (k) { var L = G[k], cum = 0, po = 0;
+    return '<div style="margin-top:8px;border:1px solid #e3e8ef;border-radius:10px;overflow:hidden"><div style="background:#eef3f9;padding:6px 10px"><b>' + esc(k) + '</b></div><table style="width:100%;border-collapse:collapse;font-size:13px;text-align:center">' +
+      L.map(function (x) { var o = x.ord || 1, nw = o !== po; if (nw) cum = 0; cum += x.qty; var first = nw; po = o;
+        return (nw && o > 1 ? '<tr><td colspan="5" style="background:#fff6e5;font-size:12px;padding:3px">— طلبية ' + o + ' (البون بيبدأ من الأول) — <button class="mini" onclick="ordFix(\'' + x.id + '\',\'merge\')">🔗 ضمها للي قبلها</button></td></tr>' : '') +
+          '<tr style="border-top:1px solid #f0f3f7"><td><b>' + esc(x.truck) + '</b></td><td>' + esc(x.exit) + '</td><td>' + x.qty + '</td><td class="muted">بون ' + (Math.round(cum * 10) / 10) + '</td><td>' + (first ? '<span class="muted" style="font-size:11px">طلبية ' + o + '</span>' : '<button class="mini" onclick="ordFix(\'' + x.id + '\',\'split\')">✂️ طلبية جديدة من هنا</button>') + '</td></tr>'; }).join('') + '</table></div>'; }).join('') + '</div>';
+}
+function ordFix(id, mode) {
+  if (!navigator.onLine) return toast('محتاج نت');
+  if (mode === 'split' && !confirm('العربية دي واللي بعدها لنفس العميل والجهد يبقوا طلبية جديدة (البون بيبدأ من الأول)؟')) return;
+  if (mode === 'merge' && !confirm('تضم الطلبية دي للي قبلها؟')) return;
+  api({ action: 'ordsplit', code: S.code, id: id, mode: mode, date: repDate }).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); repData = r; toast(mode === 'split' ? '✂️ اتقسمت' : '🔗 اتضمت'); renderProdRep(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
+}
 /** المحاسب: عربيات اليوم بالبون + زرار «راجعت على البونات» */
 function accHtml() {
   var t = repData.trucks || [], a = repData.acc, tot = t.reduce(function (s, x) { return s + x.qty; }, 0);
   // العربيات لكل عميل: رقم العربية + وقت الخروج + الكمية، وإجمالي كل عميل
   // العميل: «أبناء سيناء — الموقع — العميل» ، وكل جهد لوحده (150 ثم 200 ثم 300…) عشان يراجع البونات
-  var G = {}, order = []; t.forEach(function (x) { var k = (x.disp || (x.client + (x.site ? ' — ' + x.site : ''))) + '  ·  جهد ' + (x.gl || x.grade || '؟'); if (!G[k]) { G[k] = []; order.push(k); } G[k].push(x); });
+  var base = function (x) { return (x.disp || (x.client + (x.site ? ' — ' + x.site : ''))) + '  ·  جهد ' + (x.gl || x.grade || '؟'); }, multi = {};
+  t.forEach(function (x) { if ((x.ord || 1) > 1) multi[base(x)] = 1; });   // العميل خد أكتر من طلبية (بون جديد بيبدأ من الأول) = كل طلبية جدول لوحدها
+  var G = {}, order = []; t.forEach(function (x) { var k = base(x) + (multi[base(x)] ? '  ·  طلبية ' + (x.ord || 1) : ''); if (!G[k]) { G[k] = []; order.push(k); } G[k].push(x); });
   var gnum = function (k) { var m = k.match(/جهد (\d+)/); return m ? +m[1] : 9999; };
-  order.sort(function (a, b) { var ca = a.split('  ·  ')[0], cb = b.split('  ·  ')[0]; return ca < cb ? -1 : ca > cb ? 1 : gnum(a) - gnum(b); });
+  var onum = function (k) { var m = k.match(/طلبية (\d+)/); return m ? +m[1] : 0; };
+  order.sort(function (a, b) { var ca = a.split('  ·  ')[0], cb = b.split('  ·  ')[0]; return ca < cb ? -1 : ca > cb ? 1 : (gnum(a) - gnum(b)) || (onum(a) - onum(b)); });
   var h = '<div class="card" style="padding:8px"><h3 style="margin:0 4px 6px">🧾 العربيات لكل عميل (' + t.length + ' عربية · ' + (Math.round(tot * 10) / 10) + ' م³)</h3>' +
     order.map(function (k) { var L = G[k], q = L.reduce(function (s2, x) { return s2 + x.qty; }, 0);
       return '<div style="margin-top:8px;border:1px solid #e3e8ef;border-radius:10px;overflow:hidden"><div style="background:#eef3f9;padding:6px 10px;display:flex;justify-content:space-between"><b>' + esc(k) + '</b><b>' + L.length + ' عربية · ' + (Math.round(q * 10) / 10) + ' م³</b></div>' +
-        '<table style="width:100%;border-collapse:collapse;font-size:14px;text-align:center"><tr class="muted" style="font-size:12px"><td>م</td><td>العربية</td><td>الخروج</td><td>م³</td></tr>' +
-        L.map(function (x, i) { return '<tr style="border-top:1px solid #f0f3f7"><td>' + (i + 1) + '</td><td><b>' + esc(x.truck) + '</b></td><td>' + esc(x.exit) + '</td><td><b>' + x.qty + '</b></td></tr>'; }).join('') + '</table></div>'; }).join('') + '</div>';
+        '<table style="width:100%;border-collapse:collapse;font-size:14px;text-align:center"><tr class="muted" style="font-size:12px"><td>م</td><td>العربية</td><td>الخروج</td><td>م³</td><td>البون (تراكمي)</td></tr>' +
+        (function () { var c = 0; return L.map(function (x, i) { c += x.qty; return '<tr style="border-top:1px solid #f0f3f7"><td>' + (i + 1) + '</td><td><b>' + esc(x.truck) + '</b></td><td>' + esc(x.exit) + '</td><td><b>' + x.qty + '</b></td><td class="muted">' + (Math.round(c * 10) / 10) + '</td></tr>'; }).join(''); })() + '</table></div>'; }).join('') + '</div>';
   if (a && !a.changed) h += a.ok ? '<div class="card" style="background:#eaf6ee"><b>🧾✅ راجعتها على البونات — تمام</b> <span class="muted">' + esc(a.at) + '</span> <button class="btn l mini" onclick="accOk(false)">↩ إلغاء</button></div>'
     : '<div class="card" style="background:#fff6e5"><b>⚠️ ملاحظتك اتبعتت للمشرف والمدير</b> <span class="muted">' + esc(a.at) + '</span><br>' + esc(a.note) + '<div style="margin-top:6px"><button class="btn l mini" onclick="accOk(false)">↩ إلغاء الملاحظة</button></div></div>';
   else h += '<div class="card" style="border:2px solid #27ae60"><b>بعد ما تراجع العربيات على البونات:</b><div class="g2" style="margin-top:8px"><button class="btn g" onclick="accOk(true)">✅ راجعت — الإنتاجية تمام</button><button class="btn y" onclick="accNote()">⚠️ فيه ملاحظة</button></div></div>';
@@ -2791,7 +2815,8 @@ function renderSup() {
     var sv = d._srv ? d : (srv[d.id] || {}), st = d.cancelled ? '<span class="st p">ملغية</span>' : !d.synced ? '<span class="st p">⏳ مستنية نت</span>' :
       (sv.status === 'بدون فني' || d.notech) ? '<span class="st p">🚫 بدون فني · ' + esc(d.method || 'مزراب') + (d.pump ? ' ' + esc(d.pump) : '') + '</span>' :
       sv.status === 'عطلانة' ? '<span class="st p">🛠 عطلانة</span>' :
-      sv.status === 'وصلت' ? '<span class="st f">✅ وصلت ' + esc(sv.arrival || '') + '</span>' : '<span class="st s">🚚 في الطريق</span>';
+      sv.status === 'وصلت' ? '<span class="st f">✅ وصلت ' + esc(sv.arrival || '') + '</span>' :
+      sv.status === 'اتحولت' ? '<span class="st p">🔀 اتحولت' + (sv.arrival ? ' (وصلت الأول ' + esc(sv.arrival) + ')' : '') + '</span>' : '<span class="st s">🚚 في الطريق</span>';
     if (d._srv && d.status === 'ملغية') st = '<span class="st p">ملغية</span>';
     return '<div class="it" onclick="editDispatch(\'' + d.id + '\')"><div><b>' + esc(d.truck) + ' ← ' + esc(d.client) + '</b><br><span class="muted">خرجت ' + esc(d.exit) + ' · ' + esc(d.qty_m3 || '') + ' م³' + (d.exit_slump ? ' · هبوط ' + esc(d.exit_slump) : '') + ' · ' + esc(d.driver || '') + '</span>' +
       ((d.by && d.by !== S.name) || d.edited ? '<br><span class="muted" style="font-size:12px">' + (d.by ? '👤 خرّجها: ' + esc(d.by) : '') + (d.edited ? ' · <b style="color:#b9770e">' + esc(d.edited) + '</b>' : '') + '</span>' : '') + '</div>' + st + '</div>';
@@ -3151,7 +3176,7 @@ function renderSupForm() {
   function inp(k, lab, attrs) { return '<div><label>' + lab + '</label><input value="' + esc(f[k]) + '" oninput="sf(\'' + k + '\',this.value)" ' + (attrs || '') + '></div>'; }
   var opts = S.clients.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
   document.getElementById('app').innerHTML = '<div class="card"><h3>🚚 خروج عربية</h3>' +
-    clientSelects(f.client, f.site, 'pickSup') + pourModeBox(f) +
+    clientSelects(f.client, f.site, 'pickSup') + pourModeBox(f) + ordBox(f) +
     '<div class="g2" style="margin-top:8px">' + supSel('truck', 'رقم العربية', L('trucks')) + supSel('driver', 'السائق', L('drivers')) +
     inp('qty_m3', 'الكمية م³', 'inputmode="decimal"') + inp('exit_slump', 'معدل الهبوط', 'inputmode="decimal"') +
     inp('temp', 'الحرارة', 'inputmode="decimal"') + inp('samples', 'عدد العينات', 'inputmode="numeric"') +
@@ -3200,6 +3225,21 @@ function supPick(k, el) {
 }
 /** أسماء للاقتراح في «أخد العينة»: اللي اتكتبوا قبل كده + الفنيين + أنا */
 function samplerNames() { var o = (S.samplers || []).slice(); (S.techs || []).concat([S.name]).forEach(function (t) { if (t && o.indexOf(t) < 0) o.push(t); }); return o; }
+// 🧾 الطلبية (البون): العميل بيطلب كمية (مثلاً 60 م³) والبونات بتعد تراكمي؛ طلبية جديدة = البون يبدأ من الأول
+function ordInfo(f) {
+  var nN = function (x) { return String(x || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim(); };
+  var seen = {}, L = (S.dispToday || []).concat(S.disp || []).filter(function (x) { if (seen[x.id]) return false; seen[x.id] = 1; return x.id !== f.id && !x.cancelled && x.status !== 'ملغية' && (x.date || today()) === (f.date || today()) && nN(x.client) === nN(f.client) && nN(x.site) === nN(f.site) && String(x.grade) === String(f.grade); });
+  var mx = 1; L.forEach(function (x) { if (+x.ord > mx) mx = +x.ord; });
+  var o = +f.ord || mx, cum = L.filter(function (x) { return (+x.ord || 1) === o; }).reduce(function (a, x) { return a + (+x.qty_m3 || 0); }, 0);
+  return { mx: mx, ord: o, cum: Math.round(cum * 10) / 10, n: L.length };
+}
+function ordBox(f) {
+  if (!f.client || !f.grade) return '';
+  var o = ordInfo(f), q = +String(f.qty_m3 || '').replace(',', '.') || 0, nw = o.ord > o.mx;
+  return '<div style="margin-top:8px;background:' + (nw ? '#fff6e5' : '#f6f8fa') + ';border-radius:10px;padding:8px;font-size:13px"><b>🧾 طلبية ' + o.ord + (nw ? ' (جديدة)' : '') + '</b> · ' + (o.cum ? 'اتطلع فيها ' + o.cum + ' م³ — ' : '') + 'العربية دي البون بتاعها يبقى <b>' + (Math.round((o.cum + q) * 10) / 10) + ' م³</b>' +
+    '<div style="margin-top:6px">' + (nw ? '<button class="btn l mini" style="width:auto;padding:3px 10px" onclick="supForm.ord=\'\';render()">↩ لأ، نفس الطلبية ' + o.mx + '</button>'
+      : (o.n ? '<button class="btn l mini" style="width:auto;padding:3px 10px" onclick="supForm.ord=' + (o.mx + 1) + ';render()">🆕 طلبية جديدة (البون بيبدأ من الأول)</button>' : '')) + '</div></div>';
+}
 function saveDispatch() { if (gNo()) return;
   var f = supForm;
   if (!f.client || !f.truck) return toast('اختار العميل واكتب رقم العربية');
@@ -3233,6 +3273,7 @@ function saveDispatch() { if (gNo()) return;
     var need = mixAsk(f); if (need) return;
   }
   if (f.client) { S.modeMem = S.modeMem || {}; S.modeMem[f.client + '|' + (f.site || '')] = { notech: !!f.notech, method: f.method, pump: f.pump }; }
+  if (!f.cancelled && f.client && f.grade) f.ord = ordInfo(f).ord;   // رقم الطلبية بيتحفظ مع العربية
   f.synced = false;
   var i = S.disp.map(function (x) { return x.id; }).indexOf(f.id);
   if (i >= 0) S.disp[i] = f; else S.disp.push(f);
@@ -3427,7 +3468,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v182', updShown = false;
+var APP_V = 'site-sheet-v186', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
