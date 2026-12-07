@@ -1397,7 +1397,7 @@ function renderProd() {
     var adjs = all.filter(function (o) { return o.parent === m.id; }).sort(function (a, b) { return a.adj - b.adj; });
     var pend = !m.synced && !srv[m.id] ? ' <span class="st p">⏳</span>' : '';
     return '<div style="padding:12px;border-bottom:1px solid #eee"><div class="row" style="justify-content:space-between"><div><b>' + esc(m.client) + '</b>' + (m.site ? ' — ' + esc(m.site) : '') + pend +
-      '<br><span class="muted">' + esc(m.mix || '') + ' · مية ' + esc(m.water) + ' · ' + esc(m.admix_type || '') + ' ' + esc(m.admix || '') + ' · ' + esc(m.time || '') + '</span>' +
+      '<br><span class="muted">' + esc(m.mix || '') + ' · مية ' + esc(m.water) + ' · ' + esc(m.admix_type || '') + ' ' + esc(m.admix || '') + (m.admix2 ? ' + ' + esc(m.admix2_type || '') + ' ' + esc(m.admix2) : '') + ' · ' + esc(m.time || '') + '</span>' +
       adjs.map(function (a) { return '<br><span class="muted">↳ تعديل ' + a.adj + ' (' + esc(a.time || '') + '): مية ' + esc(a.water) + ' · إضافة ' + esc(a.admix) + (a.note ? ' · ' + esc(a.note) : '') + '</span>'; }).join('') +
       '</div>' + (adjs.length < 3 ? '<button class="btn l mini" onclick="newAdj(\'' + m.id + '\')">✏️ تعديل</button>' : '<button class="btn l mini" onclick="newAdj(\'' + m.id + '\', 1)" title="التعديلات التلاتة خلصت">📄 سطر جديد للعميل</button>') + '</div></div>';
   }).join('') || '<p class="center muted" style="padding:20px">مفيش خلطات اتسجلت النهارده</p>') + '</div>';
@@ -1429,7 +1429,7 @@ function newAdj(pid, asNew) {   // asNew: التعديلات التلاتة خل
   adjs.forEach(function (a) { if (+a.adj >= n) n = +a.adj + 1; });
   prodForm = JSON.parse(JSON.stringify(m)); delete prodForm.synced; delete prodForm.row;
   prodForm.id = uid(); prodForm.ts = Date.now(); prodForm.time = nowHM(); prodForm.adj = n; prodForm.parent = pid;
-  prodForm.water = prev.water; prodForm.admix = prev.admix; prodForm.note = ''; prodForm.s_station = ''; prodForm.s_site = '';
+  prodForm.water = prev.water; prodForm.admix = prev.admix; prodForm.admix2 = prev.admix2 || ''; prodForm.admix2_type = prev.admix2_type || ''; prodForm.note = ''; prodForm.s_station = ''; prodForm.s_site = '';
   if (asNew) { ['silo', 'cement_type', 'source', 'admix_type', 'cement'].forEach(function (k) { if (prev[k] !== '' && prev[k] != null) prodForm[k] = prev[k]; }); prodForm.adj = 0; delete prodForm.parent; prodForm.note = '📄 سطر جديد (التعديلات التلاتة خلصت)'; }
   renderProd();
 }
@@ -1475,6 +1475,9 @@ function renderProdForm() {
   } else h += '<p class="muted">الخلطة ' + esc(f.mix) + ' — غيّر المية أو الإضافة بس</p>';
   h += '<div class="g2" style="margin-top:8px">' + inp('water', 'المياه لتر/م³' + (m.water ? ' (الخلطة ' + esc(m.water) + ')' : ''), 'inputmode="decimal"', 1) +
     inp('admix', 'الإضافة كجم/م³' + (m.admix ? ' (الخلطة ' + esc(m.admix) + ')' : ''), 'inputmode="decimal"', 1) + '</div>';
+  // إضافة تانية بالمحطة (اختياري) — بتطلع في الإنتاجية في خانة «إضافات بالمحطة» التانية
+  h += (f.admix2_type || f.admix2 || prodForm._adm2) ? '<div class="g2" style="margin-top:8px;background:#f6f8fa;border-radius:10px;padding:6px"><div><label>نوع الإضافة التانية</label><select onchange="prodForm.admix2_type=this.value">' + admTypeOpts(f.admix2_type || '') + '</select></div>' + inp('admix2', 'الإضافة التانية كجم/م³', 'inputmode="decimal"') + '</div>'
+    : '<button class="btn l mini" style="margin-top:8px;width:auto;padding:4px 10px" onclick="prodForm._adm2=1;renderProdForm()">➕ إضافة تانية بالمحطة</button>';
   if (!isAdj) h += '<div class="g3" style="margin-top:8px">' + '<div><label>نوع الإضافة</label><select onchange="prodForm.admix_type=this.value">' + admTypeOpts(f.admix_type) + '</select></div>' + inp('s_station', 'عينات محطة', 'inputmode="numeric"') + inp('s_site', 'عينات موقع', 'inputmode="numeric"') + '</div>' +
     '<div style="margin-top:8px"><label>فني الموقع</label><input list="techs" value="' + esc(f.site_tech || '') + '" oninput="prodForm.site_tech=this.value"><datalist id="techs">' + (S.techs || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>';
   h += '<div style="margin-top:8px">' + inp('note', isAdj ? 'سبب التعديل' : 'ملاحظات') + '</div></div>';
@@ -1487,9 +1490,11 @@ function saveProdForm() { if (gNo()) return;
   if (!f.mix) return toast('اختار الخلطة');
   if (!+f.adj && !String(f.cement_type || '').trim()) return toast('اكتب نوع الأسمنت');
   if (f.admix_type && Object.keys(S.admTypes || {}).length && !(S.admTypes || {})[String(f.admix_type).trim()]) return toast('⚠️ نوع الإضافة «' + f.admix_type + '» مش موجود — اختار من القايمة');
-  f.badT = 0;
+  if (+f.admix2 && !String(f.admix2_type || '').trim()) return toast('اختار نوع الإضافة التانية');
+  if (f.admix2_type && !+f.admix2) { f.admix2_type = ''; f.admix2 = ''; }
+  delete f._adm2; f.badT = 0;
   if (!+f.adj && f.silo) { S.silos = S.silos || {}; S.silos[String(f.silo).trim()] = { cement_type: f.cement_type, source: f.source }; }
-  ['water', 'admix', 'grade', 'cement', 'sand', 'agg1', 'agg2', 's_station', 's_site'].forEach(function (k) { if (f[k] !== '' && f[k] != null && !isNaN(Number(f[k]))) f[k] = Number(f[k]); });
+  ['water', 'admix', 'admix2', 'grade', 'cement', 'sand', 'agg1', 'agg2', 's_station', 's_site'].forEach(function (k) { if (f[k] !== '' && f[k] != null && !isNaN(Number(f[k]))) f[k] = Number(f[k]); });
   f.synced = false; S.prod = S.prod || [];
   S.prod.push(f); S.prod = S.prod.filter(function (d) { return Date.now() - d.ts < 3 * 86400000 || !d.synced; });
   save(); prodForm = null; renderProd(); syncProd(false);
@@ -1634,7 +1639,10 @@ function confHtml() {
 function accHtml() {
   var t = repData.trucks || [], a = repData.acc, tot = t.reduce(function (s, x) { return s + x.qty; }, 0);
   // العربيات لكل عميل: رقم العربية + وقت الخروج + الكمية، وإجمالي كل عميل
-  var G = {}, order = []; t.forEach(function (x) { var k = x.client + (x.site ? ' — ' + x.site : ''); if (!G[k]) { G[k] = []; order.push(k); } G[k].push(x); });
+  // العميل: «أبناء سيناء — الموقع — العميل» ، وكل جهد لوحده (150 ثم 200 ثم 300…) عشان يراجع البونات
+  var G = {}, order = []; t.forEach(function (x) { var k = (x.disp || (x.client + (x.site ? ' — ' + x.site : ''))) + '  ·  جهد ' + (x.gl || x.grade || '؟'); if (!G[k]) { G[k] = []; order.push(k); } G[k].push(x); });
+  var gnum = function (k) { var m = k.match(/جهد (\d+)/); return m ? +m[1] : 9999; };
+  order.sort(function (a, b) { var ca = a.split('  ·  ')[0], cb = b.split('  ·  ')[0]; return ca < cb ? -1 : ca > cb ? 1 : gnum(a) - gnum(b); });
   var h = '<div class="card" style="padding:8px"><h3 style="margin:0 4px 6px">🧾 العربيات لكل عميل (' + t.length + ' عربية · ' + (Math.round(tot * 10) / 10) + ' م³)</h3>' +
     order.map(function (k) { var L = G[k], q = L.reduce(function (s2, x) { return s2 + x.qty; }, 0);
       return '<div style="margin-top:8px;border:1px solid #e3e8ef;border-radius:10px;overflow:hidden"><div style="background:#eef3f9;padding:6px 10px;display:flex;justify-content:space-between"><b>' + esc(k) + '</b><b>' + L.length + ' عربية · ' + (Math.round(q * 10) / 10) + ' م³</b></div>' +
@@ -3419,7 +3427,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v181', updShown = false;
+var APP_V = 'site-sheet-v182', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
