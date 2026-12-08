@@ -2292,12 +2292,28 @@ function admCall(b, msg) {
     if (msg) toast('✅ ' + msg); if (view === 'admin') renderAdmin(); return r;
   }).catch(function () { toast('❌ مشكلة في النت'); return null; });
 }
+// 📨 حسابات التليجرام: كل حساب بيستقبل رسايل الفني اللي اسمه نفس الاسم ده
+var tgD = { open: 0, list: null };
+function tgLoad(b) { b = b || {}; b.action = 'admin'; b.code = S.code; b.op = b.op || 'tglist'; api(b).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); tgD.list = r.tg; renderAdmin(); }).catch(function () { toast('⚠️ مشكلة في النت'); }); }
+function tgRename(id, cur) { var n = prompt('الاسم اللي الحساب ده يستقبل رسايله (لازم يبقى نفس اسم الفني في التطبيق بالظبط):', cur); if (n === null) return; tgLoad({ op: 'tgset', id: id, name: n }); }
+function tgHtml() {
+  var h = '<div class="card"><div style="display:flex;justify-content:space-between;cursor:pointer" onclick="tgD.open=!tgD.open;if(tgD.open&&!tgD.list)tgLoad();renderAdmin()"><h3 style="margin:0">📨 حسابات التليجرام</h3><span class="muted">' + (tgD.open ? '▲' : '▼') + '</span></div>';
+  if (!tgD.open) return h + '<p class="muted" style="font-size:12px;margin:4px 0 0">لو فني بتوصله رسايل فني تاني: غيّر اسم حسابه هنا لاسمه في التطبيق بالظبط.</p></div>';
+  if (!tgD.list) return h + '<p class="muted">⏳</p></div>';
+  return h + '<p class="muted" style="font-size:12px">كل حساب بيستقبل رسايل الفني اللي اسمه في التطبيق = الاسم ده. ✅ = متطابق مع حد في التطبيق · ⚠️ = مش متطابق.</p>' + tgD.list.map(function (x) {
+    var st = x.status === 'موقوف';
+    return '<div style="padding:6px 0;border-bottom:1px solid #eef1f4' + (st ? ';opacity:.5' : '') + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span><b>' + esc(x.name) + '</b> <span class="muted" style="font-size:12px">' + esc(x.role || '') + (x.user ? ' · @' + esc(x.user) : '') + ' · ' + esc(x.status || '') + '</span></span><span style="white-space:nowrap">' +
+      '<button class="mini" data-i="' + esc(x.id) + '" data-n="' + esc(x.name) + '" onclick="tgRename(this.dataset.i,this.dataset.n)">✏️ الاسم</button> <button class="mini" data-i="' + esc(x.id) + '" onclick="tgLoad({op:\'tgset\',id:this.dataset.i,status:\'' + (st ? 'موافق' : 'موقوف') + '\'})">' + (st ? '✅ تفعيل' : '⛔ إيقاف') + '</button></span></div>' +
+      '<div style="font-size:12px">' + (x.match.length ? '<span style="color:#1e7b3c">✅ بيستقبل رسايل: ' + x.match.map(esc).join('، ') + '</span>' + (x.match.length > 1 ? ' <b style="color:#c0392b">— أكتر من شخص!</b>' : '') : '<span style="color:#b9770e">⚠️ مش متطابق مع حد في التطبيق' + (x.near.length ? ' (قريب من: ' + x.near.map(esc).join('، ') + ')' : '') + '</span>') + '</div></div>';
+  }).join('') + '</div>';
+}
 function renderAdmin() {
   var h = '<div class="card"><h3>👥 الأكواد والقوايم</h3><div class="g2">' +
     '<button class="btn ' + (admTab === 'users' ? '' : 'l') + '" onclick="admTab=\'users\';renderAdmin()">الفنيين والمشرفين</button>' +
     '<button class="btn ' + (admTab === 'lists' ? '' : 'l') + '" onclick="admTab=\'lists\';renderAdmin()">العملاء والعربيات</button></div></div>';
   if (!admD) h += '<p class="center muted">…</p>';
   else if (admTab === 'users') {
+    h += tgHtml();
     h += '<div class="card"><h3>➕ مستخدم جديد (فني، مشرف، مشرف تنفيذ، مدير محطة، صيانة، مخزن، دايركتور، محاسب، ضيف)</h3><label>الاسم</label><input id="auName" placeholder="الاسم بالكامل">' +
       '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option><option>أمين مخزن</option><option>مدير صيانة</option><option>مدير محطة</option><option value="دايركتور جودة">🎓 دايركتور جودة (المكعبات والتكسير المعتمدة)</option><option value="ضيف">👀 ضيف (يتفرج على كل حاجة من غير تعديل)</option><option value="محاسب">🧾 محاسب (الإنتاجية المأكدة + Excel)</option><option value="مشرف تنفيذ">👷 مشرف تنفيذ (متابعة العربيات + الأعطال)</option></select></div>' +
       '<div><label>الكود (اختياري)</label><input id="auCode" inputmode="numeric" placeholder="سيبه فاضي = يتعمل لوحده"></div></div>' +
@@ -3505,7 +3521,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v191', updShown = false;
+var APP_V = 'site-sheet-v192', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
