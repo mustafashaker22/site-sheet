@@ -1948,6 +1948,16 @@ function whImpRead(f) {
     whCall({ op: 'rawimport', items: L }).then(function (r) { if (r && r.imp) alert('✅ اتضاف ' + r.imp.add + ' سطر' + (r.imp.skip ? '\n↩️ ' + r.imp.skip + ' متسجلين قبل كده اتسابوا' : '') + (r.imp.bad.length ? '\n⚠️ ' + r.imp.bad.length + ' سطر ناقص (مورد/تاريخ): ' + r.imp.bad.slice(0, 5).join('، ') : '')); wc.d = null; renderWh(); });
   }).catch(function (e) { alert('⚠️ ' + (e.message || e)); });
 }
+function dsFix() {
+  var f = prompt('من (التاريخ والساعة):', '2026-12-06 11:37'); if (!f) return; var t = prompt('لحد:', today() + ' 23:59'); if (!t) return;
+  var a = prompt('السايلو اللي متسجل غلط في الخروج:', '2'); if (!a) return; var b = prompt('السايلو الصح:', '3'); if (!b) return;
+  var q = { op: 'dsilo', from: f.trim(), to: t.trim(), s1: a.trim(), s2: b.trim() }; q.op = 'cemdisp';
+  whCall(q).then(function (r) { if (!r || !r.dsPrev) return;
+    if (!r.dsPrev.n) return alert('مفيش خروجات على سايلو ' + q.s1 + ' في الوقت ده');
+    if (!confirm(r.dsPrev.n + ' عربية (' + r.dsPrev.m3 + ' م³ = ' + r.dsPrev.tons + ' طن أسمنت) متسجلة على سايلو ' + q.s1 + ' من ' + q.from + ' لـ ' + q.to + '.\n\nتنقلهم لسايلو ' + q.s2 + '؟ (الاستهلاك الكلي مش بيتغير — رصيد السايلوهات بس)')) return;
+    q.apply = 1; whCall(q).then(function (r2) { if (r2 && r2.dsDone) alert('✅ اتنقل ' + r2.dsDone.n + ' عربية (' + r2.dsDone.tons + ' طن) لسايلو ' + q.s2); });
+  });
+}
 function cemEdit(id, silo, tons, cancel) {
   var b = { op: 'cemedit', id: id };
   if (cancel) { if (!confirm('تلغي استلام الأسمنت ده؟ رصيد السايلو هيتعدل.')) return; b.cancel = 1; }
@@ -2168,6 +2178,7 @@ function whRawHtml(d) {
   var canCE = (S.mgr || S.role === 'stmgr') && !S.guest;
   var cm = (d.cemMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">' + (canCE && m.id ? '<span style="float:left"><button class="mini" onclick="cemEdit(\'' + m.id + '\',\'' + esc(m.silo) + '\',' + m.tons + ')">✏️</button> <button class="mini del" onclick="cemEdit(\'' + m.id + '\',\'\',0,1)">✕</button></span>' : '') + '🏭 أسمنت سايلو ' + esc(m.silo) + ' — ' + m.tons + ' طن ' + esc((m.source || '') + ' ' + (m.type || '')) + (m.bill ? ' · ' + esc(m.bill) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · ' + m.by) + '</span></div>'; })
     .concat((d.admMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">🧴 إضافات ' + esc(m.type) + ' — ' + m.qty + ' ' + esc(m.unit) + (m.note ? ' · ' + esc(m.note) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · ' + m.by) + '</span></div>'; }));
+  if (S.mgr && !S.guest) h += '<div style="padding:0 10px 8px"><button class="btn l" onclick="dsFix()">🔁 تصحيح السايلو في الخروجات (المشرف اختار سايلو غلط)</button></div>';
   if (cm.length) h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold">🕘 آخر توريدات الأسمنت والإضافات</div>' + cm.join('') + '<div class="muted" style="padding:6px 12px;font-size:12px">الإلغاء والتصحيح بتوعهم من شاشة المخزون والجرد (المشرف/المدير).</div></div>';
   return h;
 }
@@ -3528,7 +3539,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v193', updShown = false;
+var APP_V = 'site-sheet-v194', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
