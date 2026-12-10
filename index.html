@@ -2005,6 +2005,14 @@ function exBrk(id, truck) {
     api({ action: 'execbrk', code: S.code, disp: id || '', truck: tk, note: v }).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); ex.d = r; toast('🛠 اتسجل العطل واتبعت للمدير'); renderExec(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
   });
 }
+function bkList() { var k = document.getElementById('bkK'), n = document.getElementById('bkN'); if (!k || !n) return; var f = (ex.d && ex.d.fleet) || {}, L = (k.value === 'مضخة' ? f.plist : f.tlist) || [], cur = n.value || ex.bkN || '';
+  n.innerHTML = '<option value="">' + (k.value === 'مضخة' ? 'اختار المضخة' : 'اختار العربية') + '…</option>' + L.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
+  if (!L.length && !ex.bkW) { ex.bkW = 1; toast('⚠️ قايمة ال' + (k.value === 'مضخة' ? 'مضخات' : 'عربيات') + ' فاضية — مشرف التنفيذ يضيفها'); } }
+function bkSave() {
+  var k = document.getElementById('bkK').value, n = document.getElementById('bkN').value, r = document.getElementById('bkR').value.trim();
+  if (!n) return toast('اختار ال' + (k === 'مضخة' ? 'مضخة' : 'عربية') + ' من القايمة'); if (!r) return toast('اكتب العطل');
+  api({ action: 'execbrk', code: S.code, kind: k, truck: n, note: r }).then(function (x) { if (!x || !x.ok) return toast('❌ ' + ((x && x.error) || 'مشكلة')); ex.d = x; ex.bkf = 0; ex.bkN = ex.bkR = ''; toast('🛠 اتسجل العطل واتبعت للمدير'); renderExec(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
+}
 function fmtMin(m) { if (m === null || m === undefined) return '—'; m = +m; return m < 60 ? m + ' د' : Math.floor(m / 60) + ' س ' + (m % 60) + ' د'; }
 function fleetHtml(f, full) {
   if (!f) return '';
@@ -2105,7 +2113,10 @@ function renderExec() {
   h += fleetHtml(d.fleet, true) + flHtml();
   if (late.length) h += '<div class="card" style="border:2px solid #c0392b;padding:8px"><h3 style="margin:0 4px 4px;color:#c0392b">⏰ متأخرة دلوقتي (' + late.length + ')</h3>' + late.map(function (x) { return trow(x, true); }).join('') + '</div>';
   if ((d.brk || []).length) h += '<div class="card" style="padding:8px"><h3 style="margin:0 4px 4px">🛠 أعطال النهارده</h3>' + d.brk.map(function (b) { return '<div style="padding:5px 2px;border-bottom:1px solid #eef1f4"><b>' + esc(b.truck) + '</b> <span class="muted">' + esc(b.time) + (b.client ? ' · ' + esc(b.client) : '') + ' · ' + esc(b.by) + '</span><br>' + esc(b.note) + '</div>'; }).join('') + '</div>';
-  h += '<div style="padding:0 10px 8px"><button class="btn y" onclick="exBrk(\'\',\'\')">🛠 تسجيل عطل لعربية</button></div>';
+  if (ex.bkf) setTimeout(bkList, 0);
+  h += '<div style="padding:0 10px 8px">' + (ex.bkf ? '<div style="background:#fdf2e9;border-radius:10px;padding:8px"><b>🛠 تسجيل عطل</b><div class="g2" style="gap:6px;margin-top:6px"><select id="bkK" onchange="ex.bkK=this.value;ex.bkN=\'\';bkList()"><option>عربية</option><option' + (ex.bkK === 'مضخة' ? ' selected' : '') + '>مضخة</option></select><select id="bkN" onchange="ex.bkN=this.value"></select></div>' +
+    '<input id="bkR" placeholder="إيه اللي حصل؟ مكانها فين؟" style="margin-top:6px" value="' + esc(ex.bkR || '') + '" oninput="ex.bkR=this.value"><div class="g2" style="gap:6px;margin-top:6px"><button class="btn y" onclick="bkSave()">🛠 سجّل العطل</button><button class="btn l" onclick="ex.bkf=0;renderExec()">إلغاء</button></div></div>'
+    : '<button class="btn y" onclick="ex.bkf=1;renderExec()">🛠 تسجيل عطل (عربية / مضخة)</button>') + '</div>';
   h += (d.clients || []).map(function (c) {
     var tr = d.trucks.filter(function (x) { return x.client === c.client; }), op = ex.open[c.client];
     return '<div class="card" style="padding:8px"><div style="cursor:pointer" onclick="ex.open[this.dataset.c]=!ex.open[this.dataset.c];renderExec()" data-c="' + esc(c.client) + '"><div style="display:flex;justify-content:space-between"><b>' + esc(c.client) + (c.site ? ' <span class="muted" style="font-weight:normal">— ' + esc(c.site) + '</span>' : '') + '</b><b>' + c.qty + ' م³</b></div>' +
@@ -3539,7 +3550,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v194', updShown = false;
+var APP_V = 'site-sheet-v195', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
