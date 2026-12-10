@@ -2050,7 +2050,7 @@ function fleetHtml(f, full) {
   if (full && f.trucks.work.length) h += '<div class="muted" style="font-size:12px;margin-bottom:6px">🚚 شغالة: ' + f.trucks.work.map(esc).join('، ') + '</div>';
   h += '<div style="font-weight:bold;margin:6px 0 2px">🔧 الورشة' + (f.shop.length ? ' (' + f.shop.length + ')' : '') + '</div>' + (f.shop.map(function (x) {
     return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #eef1f4"><span><b>' + (x.kind === 'مضخة' ? '🏗 ' : '🚚 ') + esc(x.no) + '</b> <span style="color:' + ((x.min || 0) > 240 ? '#c0392b' : '#b9770e') + ';font-weight:bold">واقفة ' + fmtMin(x.min) + '</span><br><span class="muted" style="font-size:12px">من ' + esc(x.since) + ' · ' + esc(x.note) + ' · ' + esc(x.by) + '</span></span>' +
-      (S.guest ? '' : '<button class="btn g mini" style="width:auto;padding:4px 10px" data-i="' + x.id + '" data-n="' + esc(x.no) + '" onclick="wsOut(this.dataset.i,this.dataset.n)">✅ خرجت</button>') + '</div>';
+      (S.guest ? '' : '<span style="display:flex;gap:4px"><button class="btn l mini" style="width:auto;padding:4px 8px" data-i="' + x.id + '" data-r="' + esc(x.note) + '" onclick="wsNote(this.dataset.i,this.dataset.r)">✏️</button><button class="btn g mini" style="width:auto;padding:4px 10px" data-i="' + x.id + '" data-n="' + esc(x.no) + '" onclick="wsOut(this.dataset.i,this.dataset.n)">✅ خرجت</button></span>') + '</div>';
   }).join('') || '<p class="muted" style="margin:2px 0">مفيش حاجة في الورشة</p>');
   if (!S.guest) h += ex.wsf ? '<div style="background:#f6f8fa;border-radius:10px;padding:8px;margin-top:8px"><div class="g2" style="gap:6px"><select id="wsK" onchange="wsList()"><option>عربية</option><option>مضخة</option></select><select id="wsN"></select></div>' +
     '<input id="wsR" placeholder="السبب (كاوتش، فرامل، دبرياج…)" style="margin-top:6px"><div class="g2" style="gap:6px;margin-top:6px"><input id="wsT" type="time" value="' + nowHM() + '"><button class="btn y" onclick="wsIn()">🔧 دخلت الورشة</button></div><button class="btn l mini" style="margin-top:6px" onclick="ex.wsf=0;renderExecAny()">إلغاء</button></div>'
@@ -2066,6 +2066,10 @@ function wsIn() {
   if (!n) return toast('اختار ' + k); if (!r) return toast('اكتب السبب');
   var nm = nowHM(); if (t && t > nm && !(nm < '01:00')) return toast('⚠️ الساعة دلوقتي ' + nm + ' — الوقت ' + t + ' لسه مجاش');
   api({ action: 'wsin', code: S.code, kind: k, no: n, note: r, time: t }).then(function (x) { if (!x || !x.ok) return toast('❌ ' + ((x && x.error) || 'مشكلة')); ex.d = x; ex.wsf = 0; toast('🔧 اتسجلت في الورشة'); renderExecAny(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
+}
+function wsNote(id, old) {
+  var v = prompt('سبب دخول الورشة:', old || ''); if (v === null) return; v = v.trim(); if (!v || v === old) return;
+  api({ action: 'wsnote', code: S.code, id: id, note: v }).then(function (x) { if (!x || !x.ok) return toast('❌ ' + ((x && x.error) || 'مشكلة')); ex.d = x; toast('✏️ اتعدّل السبب'); renderExecAny(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
 }
 function wsOut(id, n) {
   if (!confirm(n + ' خرجت من الورشة دلوقتي؟')) return;
@@ -3577,7 +3581,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v196', updShown = false;
+var APP_V = 'site-sheet-v197', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
