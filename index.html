@@ -2005,6 +2005,32 @@ function exBrk(id, truck) {
     api({ action: 'execbrk', code: S.code, disp: id || '', truck: tk, note: v }).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); ex.d = r; toast('🛠 اتسجل العطل واتبعت للمدير'); renderExec(); }).catch(function () { toast('⚠️ مشكلة في النت'); });
   });
 }
+// ⏰ مواعيد تسليم الوردية — مشرف التنفيذ بيحطها كل يوم
+function exShiftHtml(si) {
+  si = si || {}; var sl = si.shifts && si.shifts.length ? si.shifts : si.last || [];
+  var mo = sl.filter(function (t) { return t < '12:00'; })[0] || '', ev = sl.filter(function (t) { return t >= '12:00'; })[0] || '';
+  if (ex.shf && !S.guest) return '<div class="card" style="border:2px solid #1f4e78"><h3 style="margin:0 0 6px">⏰ مواعيد تسليم الوردية النهارده</h3>' +
+    '<div class="g2"><div class="tm"><label>🌅 الصباحية</label><input id="xsM" type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(ex.xsM !== undefined ? ex.xsM : mo) + '" oninput="ex.xsM=this.value"></div>' +
+    '<div class="tm"><label>🌙 المسائية</label><input id="xsE" type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(ex.xsE !== undefined ? ex.xsE : ev) + '" oninput="ex.xsE=this.value"></div></div>' +
+    '<p class="muted" style="font-size:12px;margin:4px 0">قبل كل معاد بـ 45 دقيقة وبربع ساعة السيستم بيراجع إن كل عربية خرجت متسجلة، وبيبعت للمشرفين. المواعيد صالحة 24 ساعة.</p>' +
+    '<div class="g2" style="gap:6px"><button class="btn g" onclick="exShiftSave()">✅ احفظ</button><button class="btn l" onclick="ex.shf=0;delete ex.xsM;delete ex.xsE;renderExec()">إلغاء</button></div></div>';
+  if (si.confirmed) return '<div class="card" style="padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px"><span>⏰ تسليم الوردية: <b>' + esc((si.shifts || []).join(' و ')) + '</b><br><span class="muted" style="font-size:12px">' + esc(si.by || '') + (si.at ? ' — ' + esc(si.at) : '') + '</span></span>' +
+    (S.guest ? '' : '<button class="btn l mini" onclick="ex.shf=1;renderExec()">✏️ تعديل</button>') + '</div>';
+  return '<div class="card" style="border:2px solid #c0392b;background:#fdf0ee;padding:10px"><b>⏰ مواعيد تسليم الوردية ما اتحطتش النهارده</b><div class="muted" style="font-size:13px;margin:4px 0">من غيرها مراجعة العربيات قبل التسليم مش شغالة.' + (sl.length ? ' (آخر مواعيد: ' + esc(sl.join(' و ')) + ')' : '') + '</div>' +
+    (S.guest ? '' : '<button class="btn" onclick="ex.shf=1;renderExec()">⏰ حط مواعيد الوردية</button>') + '</div>';
+}
+function exShiftSave() {
+  var m = fixT(document.getElementById('xsM').value), e = fixT(document.getElementById('xsE').value);
+  if (m === null || e === null) return alert('الوقت غلط — اكتبه 4 أرقام، مثلاً 0800 و 2000');
+  if (!m || !e) return alert('اكتب ميعاد الورديتين');
+  if (m >= '12:00') return alert('🌅 الصباحية لازم تبقى قبل 12 الضهر (كتبت ' + m + ')');
+  if (e < '12:00') return alert('🌙 المسائية لازم تبقى بعد 12 الضهر — اكتبها 24 ساعة، مثلاً 20:00 مش 8:00');
+  if (!navigator.onLine) return toast('محتاج نت');
+  api({ action: 'execshifts', code: S.code, set: m + ' ' + e }).then(function (r) {
+    if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || ''));
+    S.shiftInfo = r; if (ex.d) ex.d.shiftInfo = r; ex.shf = 0; delete ex.xsM; delete ex.xsE; save(); renderExec(); toast('✅ اتحفظت: الصباحية ' + m + ' · المسائية ' + e);
+  }).catch(function () { toast('مشكلة في النت'); });
+}
 function bkList() { var k = document.getElementById('bkK'), n = document.getElementById('bkN'); if (!k || !n) return; var f = (ex.d && ex.d.fleet) || {}, L = (k.value === 'مضخة' ? f.plist : f.tlist) || [], cur = n.value || ex.bkN || '';
   n.innerHTML = '<option value="">' + (k.value === 'مضخة' ? 'اختار المضخة' : 'اختار العربية') + '…</option>' + L.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
   if (!L.length && !ex.bkW) { ex.bkW = 1; toast('⚠️ قايمة ال' + (k.value === 'مضخة' ? 'مضخات' : 'عربيات') + ' فاضية — مشرف التنفيذ يضيفها'); } }
@@ -2099,6 +2125,7 @@ function renderExec() {
   var d = ex.d, h = S.role === 'exec' ? '' : '<div class="bar" style="position:static;margin-bottom:6px"><button class="btn l" onclick="view=\'home\';render()">◀ رجوع</button></div>';
   if (!d) { document.getElementById('app').innerHTML = h + '<p class="center muted" style="padding:30px">⏳ بيحمّل العربيات…</p>'; return; }
   if (d.err) { document.getElementById('app').innerHTML = h + '<p class="center" style="color:#c0392b;padding:20px">⚠️ ' + esc(d.err) + '</p>'; return; }
+  if (S.role === 'exec') h += exShiftHtml(d.shiftInfo || S.shiftInfo);
   var chip = function (st) { var c = { 'في الطريق': '#1f4e78', 'مستنية': '#b9770e', 'بتصب': '#1e7b3c', 'خلصت': '#7f8c8d', 'عطلانة': '#c0392b', 'بدون فني': '#7f8c8d', 'ناقصها أوقات': '#a0a0a0' }[st] || '#555'; return '<span style="background:' + c + ';color:#fff;border-radius:8px;padding:1px 8px;font-size:12px">' + esc(st) + '</span>'; };
   var tl = function (x) { return [['خروج', x.exit], ['وصول', x.arrival], ['بداية', x.start], ['نهاية', x.end]].filter(function (p) { return p[1]; }).map(function (p) { return p[0] + ' ' + esc(p[1]); }).join(' · '); };
   var trow = function (x, showC) { return '<div style="padding:7px 2px;border-bottom:1px solid #eef1f4' + (x.late.length ? ';background:#fff3f0' : '') + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span><b>' + esc(x.truck) + '</b> ' + chip(x.state) + (showC ? ' <span class="muted">' + esc(x.client) + '</span>' : '') + '</span><span><b>' + x.qty + ' م³</b> <span class="muted" style="font-size:12px">جهد ' + esc(x.grade) + '</span> <button class="btn l mini" style="width:auto;padding:2px 8px" onclick="exBrk(\'' + x.id + '\',\'' + esc(x.truck) + '\')">🛠</button></span></div>' +
@@ -3550,7 +3577,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v195', updShown = false;
+var APP_V = 'site-sheet-v196', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
