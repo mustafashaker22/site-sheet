@@ -1401,7 +1401,7 @@ function dayPrintCard() {
 function urlFor(u, k, d) { return String(u || '').replace(new RegExp('([?&]' + k + '=)[^&]*'), '$1' + d); }
 function prnBtn(u, lab) { return u ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(u) + '">🖨 ' + (lab || 'طباعة') + '</a>' : '<span class="muted" style="font-size:12px">افتح الشاشة بالنت مرة الأول</span>'; }
 function prodUrlFor(d) { return String(S.prodUrl || '').replace(/([?&]prod=)[^&]*/, '$1' + d); }
-function openProd() { view = 'prod'; prodForm = null; render(); syncProd(true); }
+function openProd() { view = 'prod'; prodForm = null; prodOld = null; render(); syncProd(true); }
 function renderProd() {
   if (prodForm) return renderProdForm();
   var td = today(), local = (S.prod || []).filter(function (o) { return o.date === td; });
@@ -1419,8 +1419,39 @@ function renderProd() {
   }).join('') || '<p class="center muted" style="padding:20px">مفيش خلطات اتسجلت النهارده</p>') + '</div>';
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="view=\'home\';render()">رجوع</button>' +
     (S.prodUrl ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(S.prodUrl) + '">🖨 سجل النهارده</a>' : '<span></span>') + '</div><div style="padding:6px 10px 0">' + xlsxBtn('prod', '', 'Excel سجل النهارده') + '</div>';
-  h += oldDay('prod', 'سجل QC-F-25 ليوم قديم', function (d) { return prnBtn(S.prodUrl && prodUrlFor(d)) + xlsxBtn('prod', d, 'Excel'); });
+  h += oldDay('prod', 'سجل QC-F-25 ليوم قديم', function (d) { return prnBtn(S.prodUrl && prodUrlFor(d)) + xlsxBtn('prod', d, 'Excel') +
+    (S.role === 'sup' && !S.guest ? '<button class="btn l" style="grid-column:1/-1" onclick="oldProd(\'' + d + '\')">✏️ تعديل نوع الإضافة في اليوم ده</button>' : ''); });
+  if (prodOld && prodOld.date === (oldD.prod || yday())) h += oldProdHtml();
   document.getElementById('app').innerHTML = h;
+}
+// ✏️ تعديل نوع الإضافة في سجل يوم قديم (الإنتاجية بتتقسم لما النوع يختلف)
+var prodOld = null;
+function oldProd(d) {
+  if (!navigator.onLine) return toast('محتاج نت');
+  api({ action: 'prod', code: S.code, items: [], day: d }).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || '')); prodOld = { date: d, rows: r.day || [] }; if (r.admTypes) S.admTypes = r.admTypes; renderProd(); setTimeout(function () { var e = document.getElementById('prodOld'); if (e) e.scrollIntoView(); }, 50); }).catch(function () { toast('مشكلة في النت'); });
+}
+function oldProdHtml() {
+  var R = prodOld.rows, AT = S.admTypes || {}, T = Array.isArray(AT) ? AT.map(function (x) { return typeof x === 'string' ? x : x.name || x.type || ''; }).filter(Boolean) : Object.keys(AT);
+  var opt = function (v) { var L = T.slice(); if (v && L.indexOf(v) < 0) L.unshift(v); return '<option value="">—</option>' + L.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); };
+  return '<div class="card" id="prodOld"><h3 style="margin:0 0 6px">✏️ خلطات يوم ' + esc(prodOld.date.slice(5).split('-').reverse().join('/')) + '</h3>' +
+    (R.length ? R.slice().sort(function (a, b) { return String(a.client + a.time).localeCompare(String(b.client + b.time)); }).map(function (o) {
+      return '<div style="border-top:1px solid #eee;padding:6px 0"><b>' + esc(o.client) + '</b>' + (o.site ? ' — ' + esc(o.site) : '') + (+o.adj ? ' <span class="muted">(تعديل ' + o.adj + ')</span>' : '') +
+        '<br><span class="muted">' + esc(o.mix || '') + ' · ' + esc(o.time || '') + ' · جرعة ' + esc(o.admix || '') + (o.admix2 ? ' + ' + esc(o.admix2) : '') + '</span>' +
+        '<div class="g2" style="gap:6px;margin-top:4px"><div><label style="font-size:12px">نوع الإضافة</label><select onchange="oldProdSet(\'' + o.id + '\',\'admix_type\',this.value)">' + opt(String(o.admix_type || '')) + '</select></div>' +
+        (o.admix2 ? '<div><label style="font-size:12px">الإضافة التانية</label><select onchange="oldProdSet(\'' + o.id + '\',\'admix2_type\',this.value)">' + opt(String(o.admix2_type || '')) + '</select></div>' : '<div></div>') + '</div></div>';
+    }).join('') : '<p class="muted center">مفيش خلطات في اليوم ده</p>') +
+    '<button class="btn l" style="margin-top:8px" onclick="prodOld=null;renderProd()">قفل</button></div>';
+}
+function oldProdSet(id, k, v) {
+  var o = (prodOld.rows || []).filter(function (x) { return x.id === id; })[0]; if (!o || o[k] === v) return;
+  if (!confirm('تغيّر نوع الإضافة لـ ' + o.client + ' (' + (o.time || '') + ') من «' + (o[k] || '—') + '» لـ «' + (v || '—') + '»؟')) return renderProd();
+  var it = JSON.parse(JSON.stringify(o)); it[k] = v; it.ts = Date.now(); delete it.synced;
+  api({ action: 'prod', code: S.code, items: [it], day: prodOld.date }).then(function (r) {
+    if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || ''));
+    if (r.locked && r.locked.length) { toast('🕓 اليوم ده اتقفل — التعديل اتبعت للمدير يوافق عليه'); return; }
+    if (r.badType && r.badType.length) return toast('❌ النوع ده مش موجود في قايمة الإضافات');
+    prodOld.rows = r.day || prodOld.rows; toast('✅ اتعدّل — الإنتاجية هتتحدث'); renderProd();
+  }).catch(function () { toast('مشكلة في النت'); });
 }
 function mixLab(code) { var m = mixBy(code); return m ? 'جهد ' + m.grade + ' / محتوى ' + m.cement + '  (خلطة ' + code + ')' : code; }
 /** الخلطة اللي العميل ده (ونفس الموقع) خدها آخر مرة: من الخروجات اللي فاتت أو من QC-F-25 */
@@ -3289,6 +3320,7 @@ function renderSupForm() {
     '<div><label>🧱 أخد العينة (في المحطة)</label><input list="smpl" value="' + esc(f.sampler || '') + '" oninput="sf(\'sampler\',this.value)" placeholder="الاسم"><datalist id="smpl">' + samplerNames().map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>' +
     (f.notech ? '<div></div>' : '<div><label>فني الموقع</label><input list="techs" value="' + esc(f.site_tech) + '" oninput="sf(\'site_tech\',this.value)"><datalist id="techs">' + (S.techs || []).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>') +
     '<div><label>وقت الخروج</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(f.exit) + '" onchange="sf(\'exit\',this.value)"></div>' +
+    supDateFld(f) +
     '<div style="grid-column:1/-1">' + supSel('grade', 'الجهد / المحتوى', (S.mixes || []).map(function (m) { return m.code; }), mixLab) +
     (f.grade && mixBy(String(f.grade)) ? '<div style="margin-top:4px;padding:6px 10px;border-radius:8px;background:#fdf2e9;font-weight:bold;font-size:1.15em;text-align:center">العربية دي: جهد ' + esc(mixBy(String(f.grade)).grade) + ' / محتوى ' + esc(mixBy(String(f.grade)).cement) + '</div>' : '') + '</div>' +
     inp('ticket', 'رقم البون', 'inputmode="numeric"') +
@@ -3311,6 +3343,18 @@ function pourModeBox(f) {
       (m === 'مضخة' ? supSel('pump', 'المضخة', L('pumps')) : '<div></div>') + '</div><p class="muted" style="margin:4px 0">العربية دي مش هتظهر لأي فني ومش هيتعملها سايت شيت.</p>';
   }
   return h + '</div>';
+}
+// 📅 يوم الخروج: النهارده أو امبارح (عربية اتنست امبارح) — المدير يقدر يختار أي يوم
+function supDateFld(f) {
+  var td = today(), yd = yday(), d = f.date || td, lab = function (x) { return x.slice(8, 10) + '/' + x.slice(5, 7); };
+  if (S.mgr) return '<div><label>يوم الخروج</label><input type="date" max="' + td + '" value="' + esc(d) + '" onchange="supDate(this.value)"></div>';
+  var o = [[td, 'النهارده ' + lab(td)], [yd, 'امبارح ' + lab(yd)]]; if (d !== td && d !== yd) o.push([d, lab(d)]);
+  return '<div><label>يوم الخروج</label><select onchange="supDate(this.value)"' + (d !== td ? ' style="background:#fff3cd;font-weight:bold"' : '') + '>' + o.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === d ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>';
+}
+function supDate(v) {
+  if (!v || v > today()) v = today(); supForm.date = v;
+  if (v !== today()) toast('📅 العربية دي هتتسجل يوم ' + v.slice(8, 10) + '/' + v.slice(5, 7));
+  var y = window.scrollY; renderSupForm(); window.scrollTo(0, y);
 }
 function setMode(v) {
   supForm.notech = v; if (v) { supForm.method = supForm.method || 'مزراب'; supForm.site_tech = ''; }
@@ -3594,7 +3638,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v201', updShown = false;
+var APP_V = 'site-sheet-v205', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
