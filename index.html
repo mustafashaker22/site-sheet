@@ -874,7 +874,7 @@ function moveLine(i) {
   if (rr.split) return alert('العربية دي متقسمة بالفعل مع «نقل المضخة»: الجزء الأول على العنصر القديم والباقي سطر لوحده على العنصر الجديد.\nمش محتاج «الباقي لعنصر تاني» — كمّل بيانات سطر الباقي (البداية والنهاية).');
   var g = gradeAt(i);
   try { g.el = ((splitPour(cur.data).per[i] || {}).parts || [])[0].el; } catch (x) {}
-  moveForm = { i: i, element: '', qty: '', grade_strength: g.gs, cement_content: g.cc, old: g, follow: false };
+  moveForm = { i: i, element: '', qty: '', grade_strength: g.gs, cement_content: g.cc, old: g, follow: null };   // لازم الفني يختار — مفيش اختيار جاهز
   view = 'move'; render(); window.scrollTo(0, 0);
 }
 function renderMove() {
@@ -882,8 +882,8 @@ function renderMove() {
   function inp(k, lab, attrs) { return '<div><label>' + lab + '</label><input value="' + esc(f[k]) + '" oninput="moveForm[\'' + k + '\']=this.value" ' + (attrs || '') + '></div>'; }
   document.getElementById('app').innerHTML = '<div class="card"><h3>↪ الباقي من عربية ' + esc(r.truck || (f.i + 1)) + ' لعنصر تاني</h3>' +
     '<div style="background:#f4f7fb;border-radius:10px;padding:8px 10px;margin-bottom:8px"><b>العربيات اللي بعدها:</b>' +
-      '<label style="display:block;margin-top:6px;font-weight:normal"><input type="radio" name="mvf" ' + (f.follow ? '' : 'checked') + ' onchange="moveForm.follow=false"> تكمل على <b>' + esc(f.old.el || 'نفس العنصر') + '</b> (المضخة ما اتنقلتش — باقي العربية بس اللي راح)</label>' +
-      '<label style="display:block;margin-top:4px;font-weight:normal"><input type="radio" name="mvf" ' + (f.follow ? 'checked' : '') + ' onchange="moveForm.follow=true"> تتحسب على العنصر الجديد</label></div>' +
+      '<label style="display:block;margin-top:6px;font-weight:normal"><input type="radio" name="mvf" ' + (f.follow === false ? 'checked' : '') + ' onchange="moveForm.follow=false"> تكمل على <b>' + esc(f.old.el || 'نفس العنصر') + '</b> (المضخة ما اتنقلتش — باقي العربية بس اللي راح)</label>' +
+      '<label style="display:block;margin-top:4px;font-weight:normal"><input type="radio" name="mvf" ' + (f.follow === true ? 'checked' : '') + ' onchange="moveForm.follow=true"> تتحسب على العنصر الجديد</label></div>' +
     '<div><label>العنصر الجديد</label><input list="els" value="' + esc(f.element) + '" oninput="moveForm.element=this.value"><datalist id="els">' +
       elementsUsed().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
     '<div class="g2" style="margin-top:8px">' + inp('qty', 'كام م³ من العربية دي راحت له', 'inputmode="decimal"') + '<div></div>' +
@@ -894,6 +894,7 @@ function renderMove() {
 function saveMove() {
   var f = moveForm, q = Number(String(f.qty).replace(',', '.')) || 0, el = String(f.element || '').trim();
   if (!el) return toast('اكتب العنصر');
+  if (f.follow !== true && f.follow !== false) return toast('اختار: العربيات اللي بعدها تكمل على العنصر القديم ولا الجديد؟');
   var gs = Number(f.grade_strength) || f.grade_strength || null, cc = Number(f.cement_content) || f.cement_content || null;
   var changed = String(gs || '') !== String(f.old.gs || '') || String(cc || '') !== String(f.old.cc || '');
   // العربية بتتقسم سطرين زي نقل المضخة: الجزء الأول على العنصر الحالي، والباقي سطر لوحده على العنصر الجديد
@@ -1165,6 +1166,11 @@ function evSummary(e) {
   if (e.text && !(e.element && String(e.text).indexOf(e.element) >= 0 && /اتنقل|النقل/.test(e.text))) p.push(esc(e.text));   // النص الأوتوماتيك مكرر
   return p.join(' · ');
 }
+function evFollow(j, v) {
+  var e = cur.data.events[j]; if (!e) return; e.follow = v;
+  e.text = String(e.text || '').replace(/ — والعربيات اللي بعدها كمان/, ''); if (v && /^الباقي اتنقل/.test(e.text)) e.text = e.text.replace(/(\([^)]*م³\))/, '$1 — والعربيات اللي بعدها كمان');
+  touch(); renderReport(); toast(v ? '✅ العربيات اللي بعدها اتحسبت على ' + (e.element || 'العنصر الجديد') : '✅ العربيات اللي بعدها رجعت على العنصر اللي قبله');
+}
 function evCard(e, j, ro) {
   var dis = ro ? ' disabled' : '';
   if (evDone(e) && !expandedEvs.has(e)) return '<div class="card ev" style="padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px"><div><b>★ ' + esc(e.type_ar) + '</b> <span class="muted">' + evSummary(e) + '</span></div>' +
@@ -1174,6 +1180,9 @@ function evCard(e, j, ro) {
       (e.to ? '<div class="tm"><label>إلى</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t autocomplete="off" value="' + esc(e.to) + '" onchange="cur.data.events[' + j + '].to=this.value;touch();pmCheck(' + j + ')"' + dis + '></div>' :
         '<div class="tm"><label>إلى</label>' + (ro ? '' : '<button class="now" onclick="endEvent(' + j + ')">✅ خلص الآن</button>') + '</div>') + '</div>') +
     '<div style="margin-top:6px"><input value="' + esc(e.text) + '" placeholder="السبب / التفاصيل" oninput="cur.data.events[' + j + '].text=this.value;cur.data.events[' + j + '].cause=this.value;touch()"' + dis + '></div>' +
+    (e.type === 'element_move' ? '<div style="margin-top:6px;background:#f4f7fb;border-radius:8px;padding:6px 8px;font-size:14px"><b>العربيات اللي بعدها:</b>' +
+      '<label style="display:block;font-weight:normal"><input type="radio" name="evf' + j + '" ' + (e.follow === false ? 'checked' : '') + dis + ' onchange="evFollow(' + j + ',false)"> تكمل على العنصر اللي قبله</label>' +
+      '<label style="display:block;font-weight:normal"><input type="radio" name="evf' + j + '" ' + (e.follow !== false ? 'checked' : '') + dis + ' onchange="evFollow(' + j + ',true)"> تتحسب على <b>' + esc(e.element || 'العنصر الجديد') + '</b></label></div>' : '') +
     (e.type === 'pump_move' && !e.client ? pumpElement(e, j, dis) : '') +
     (e.type === 'pump_move' && e.extCause ? '<div style="margin-top:6px;background:#eef6ff;border-radius:8px;padding:6px 8px;font-size:13px">📝 النقل طوّل بسبب مش من المشغل: <b>' + esc(e.extCause) + '</b> — مش هيتحسب في تقييمه' + (ro ? '' : ' <button class="mini" onclick="pmWhy(' + j + ')">تغيير</button>') + '</div>' : '') + '</div>';
 }
@@ -3582,7 +3591,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v199', updShown = false;
+var APP_V = 'site-sheet-v200', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
