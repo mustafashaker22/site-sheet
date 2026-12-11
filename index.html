@@ -1530,7 +1530,8 @@ function siloLine(st) {
   if (!c && st.short > 0) return '<div style="background:#fdecea;border-right:5px solid #c0392b;padding:6px"><b>سايلو ' + esc(st.silo) + ':</b> <b style="color:#c0392b"><span style="unicode-bidi:isolate;direction:ltr;display:inline-block">-' + st.short + '</span> طن</b><br><span style="font-size:13px">❗ العربيات المكتوب عليها سايلو ' + esc(st.silo) + ' خدت أسمنت أكتر من رصيده بـ ' + st.short + ' طن. يا إما فيه استلام متسجلش، يا إما عربيات اتعبّت من سايلو تاني ومكتوب عليها ' + esc(st.silo) + ' — راجع خانة السايلو.</span></div>';
   if (!c) return '<b>سايلو ' + esc(st.silo) + ':</b> <span style="color:#c0392b">فاضي / مفيش رصيد متسجل</span>';
   var hot = st.change && c.tons <= warn;
-  return '<div style="' + (hot ? 'background:#fdecea;border-right:5px solid #c0392b;padding:6px' : '') + '"><b>سايلو ' + esc(st.silo) + ':</b> ' + lname(c) + ' — باقي ' + c.tons + ' طن (~' + c.m3 + ' م³)' +
+  return '<div style="' + (hot ? 'background:#fdecea;border-right:5px solid #c0392b;padding:6px' : '') + '"><b>سايلو ' + esc(st.silo) + ':</b> ' + lname(c) + ' — باقي ' + (st.short > 0 && st.total != null ? st.total : c.tons) + ' طن (~' + (st.short > 0 && st.total != null && c.tons > 0 ? Math.max(0, Math.round(c.m3 * st.total / c.tons)) : c.m3) + ' م³)' +
+    (st.short > 0 ? '<br><span style="font-size:12px;color:#b9770e">⚠️ ' + st.short + ' طن اتصرفوا من السايلو ده وهو فاضي على الدفتر — نوعهم «؟» ومخصومين من الرصيد</span>' : '') +
     (nx ? '<br><span class="muted">بعده: ' + st.layers.slice(1).map(function (l) { return lname(l) + ' ' + l.tons + ' طن'; }).join(' ← ') + '</span>' : '') +
     (hot ? '<br><b style="color:#c0392b">⚠️ النوع هيتغير بعد حوالي ' + c.m3 + ' م³ — بلّغ الفني</b>' : '') + '</div>';
 }
@@ -2218,7 +2219,7 @@ function whRawHtml(d) {
   h += '</div>';
   h += whMovesHtml((d.rawMoves || []).map(function (m) { return { id: m.id, t: (m.kind === 'توريد' ? '🚛 ' : m.kind === 'جرد' ? '📏 ' : '📌 ') + m.kind + ' ' + m.mat + ' — ' + m.tons + ' طن' + (m.sup ? ' · ' + m.sup : '') + (m.ticket ? ' · كارتة ' + m.ticket : '') + (m.pol ? ' · بوليصة ' + m.pol : ''), sub: m.date + ' ' + m.time + ' · ' + m.by, c: m.cancelled, by: m.by, date: m.date, op: 'rawcancel' }; }));
   var canCE = (S.mgr || S.role === 'stmgr') && !S.guest;
-  var cm = (d.cemMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">' + (canCE && m.id ? '<span style="float:left"><button class="mini" onclick="cemEdit(\'' + m.id + '\',\'' + esc(m.silo) + '\',' + m.tons + ')">✏️</button> <button class="mini del" onclick="cemEdit(\'' + m.id + '\',\'\',0,1)">✕</button></span>' : '') + '🏭 أسمنت سايلو ' + esc(m.silo) + ' — ' + m.tons + ' طن ' + esc((m.source || '') + ' ' + (m.type || '')) + (m.bill ? ' · ' + esc(m.bill) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · ' + m.by) + '</span></div>'; })
+  var cm = (d.cemMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">' + (canCE && m.id ? '<span style="float:left"><button class="mini" onclick="cemEdit(\'' + m.id + '\',\'' + esc(m.silo) + '\',' + m.tons + ')">✏️</button> <button class="mini del" onclick="cemEdit(\'' + m.id + '\',\'\',0,1)">✕</button></span>' : '') + '🏭 أسمنت سايلو ' + esc(m.silo) + ' — ' + m.tons + ' طن ' + esc((m.source || '') + ' ' + (m.type || '')) + (m.bill ? ' · ' + esc(m.bill) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · سجّله ' + m.by) + (m.edBy ? ' · ✏️ عدّله ' + esc(m.edBy) : '') + '</span></div>'; })
     .concat((d.admMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">🧴 إضافات ' + esc(m.type) + ' — ' + m.qty + ' ' + esc(m.unit) + (m.note ? ' · ' + esc(m.note) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · ' + m.by) + '</span></div>'; }));
   if (S.mgr && !S.guest) h += '<div style="padding:0 10px 8px"><button class="btn l" onclick="dsFix()">🔁 تصحيح السايلو في الخروجات (المشرف اختار سايلو غلط)</button></div>';
   if (cm.length) h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold">🕘 آخر توريدات الأسمنت والإضافات</div>' + cm.join('') + '<div class="muted" style="padding:6px 12px;font-size:12px">الإلغاء والتصحيح بتوعهم من شاشة المخزون والجرد (المشرف/المدير).</div></div>';
@@ -3581,7 +3582,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v197', updShown = false;
+var APP_V = 'site-sheet-v199', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
