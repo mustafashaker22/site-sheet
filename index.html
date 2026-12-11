@@ -730,7 +730,10 @@ function lateTag(r) { var l = lateMin(r); if (!l) return ''; var a = new Date(r.
 function dupWarn(rows, i) {
   var r = rows[i], m = hm2m(r.exit); if (!r.truck || m == null) return '';
   var j = -1; rows.forEach(function (x, k) { if (k !== i && j < 0 && tkey(x.truck) === tkey(r.truck) && hm2m(x.exit) != null && Math.abs(hm2m(x.exit) - m) <= 10) j = k; });
-  return j < 0 ? '' : '<div class="alert y" style="margin:4px 0">⚠️ ' + esc(r.truck) + ' متسجلة كمان في عربية ' + (j + 1) + ' بنفس وقت الخروج تقريباً — اتأكد من رقم العربية من البون.</div>';
+  if (j < 0) return '';
+  var x = rows[j], sp = (+r.split && +x.split) || (r.dispatch_id && r.dispatch_id === x.dispatch_id) || /^باقي العربية/.test(r.note || '') || /^باقي العربية/.test(x.note || '');
+  if (sp) return j < i ? '<div class="muted" style="margin:4px 0;font-size:13px">✂️ تم تقسيم العربية ' + esc(r.truck) + ' — الجزء ده باقي عربية ' + (j + 1) + '</div>' : '';
+  return '<div class="alert y" style="margin:4px 0">⚠️ ' + esc(r.truck) + ' متسجلة كمان في عربية ' + (j + 1) + ' بنفس وقت الخروج تقريباً — اتأكد من رقم العربية من البون.</div>';
 }
 function dayNum(s) { var p = String(s || '').split('-'); return p.length === 3 ? Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5 : 0; }
 function yday() { var d = new Date(Date.now() - 864e5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -3591,7 +3594,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v200', updShown = false;
+var APP_V = 'site-sheet-v201', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
