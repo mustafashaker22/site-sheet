@@ -1420,7 +1420,7 @@ function renderProd() {
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="view=\'home\';render()">رجوع</button>' +
     (S.prodUrl ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(S.prodUrl) + '">🖨 سجل النهارده</a>' : '<span></span>') + '</div><div style="padding:6px 10px 0">' + xlsxBtn('prod', '', 'Excel سجل النهارده') + '</div>';
   h += oldDay('prod', 'سجل QC-F-25 ليوم قديم', function (d) { return prnBtn(S.prodUrl && prodUrlFor(d)) + xlsxBtn('prod', d, 'Excel') +
-    (S.role === 'sup' && !S.guest ? '<button class="btn l" style="grid-column:1/-1" onclick="oldProd(\'' + d + '\')">✏️ تعديل نوع الإضافة في اليوم ده</button>' : ''); });
+    (S.role === 'sup' && !S.guest ? '<button class="btn l" style="grid-column:1/-1" onclick="oldProd(\'' + d + '\')">✏️ تعديل خلطات اليوم ده (المية / الإضافة / النوع)</button>' : ''); });
   if (prodOld && prodOld.date === (oldD.prod || yday())) h += oldProdHtml();
   document.getElementById('app').innerHTML = h;
 }
@@ -1438,13 +1438,17 @@ function oldProdHtml() {
       return '<div style="border-top:1px solid #eee;padding:6px 0"><b>' + esc(o.client) + '</b>' + (o.site ? ' — ' + esc(o.site) : '') + (+o.adj ? ' <span class="muted">(تعديل ' + o.adj + ')</span>' : '') +
         '<br><span class="muted">' + esc(o.mix || '') + ' · ' + esc(o.time || '') + ' · جرعة ' + esc(o.admix || '') + (o.admix2 ? ' + ' + esc(o.admix2) : '') + '</span>' +
         '<div class="g2" style="gap:6px;margin-top:4px"><div><label style="font-size:12px">نوع الإضافة</label><select onchange="oldProdSet(\'' + o.id + '\',\'admix_type\',this.value)">' + opt(String(o.admix_type || '')) + '</select></div>' +
-        (o.admix2 ? '<div><label style="font-size:12px">الإضافة التانية</label><select onchange="oldProdSet(\'' + o.id + '\',\'admix2_type\',this.value)">' + opt(String(o.admix2_type || '')) + '</select></div>' : '<div></div>') + '</div></div>';
+        (o.admix2 ? '<div><label style="font-size:12px">الإضافة التانية</label><select onchange="oldProdSet(\'' + o.id + '\',\'admix2_type\',this.value)">' + opt(String(o.admix2_type || '')) + '</select></div>' : '<div></div>') + '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px">' + [['water', 'المية', 140, 230], ['admix', 'الإضافة كجم', 2, 14], ['cement', 'الأسمنت', 150, 550], ['sand', 'الرمل', 400, 1100], ['agg1', 'سن 1', 0, 1200], ['agg2', 'سن 2', 0, 1200]].map(function (c) { var v = o[c[0]], bad = v !== '' && v != null && !isNaN(+v) && (+v < c[2] || +v > c[3]);
+          return '<div><label style="font-size:12px' + (bad ? ';color:#c0392b;font-weight:bold' : '') + '">' + c[1] + (bad ? ' ⚠️' : '') + '</label><input type="number" inputmode="decimal" value="' + esc(v === undefined || v === null ? '' : v) + '"' + (bad ? ' style="border:2px solid #c0392b"' : '') + ' onchange="oldProdSet(\'' + o.id + '\',\'' + c[0] + '\',this.value)"></div>'; }).join('') + '</div></div>';
     }).join('') : '<p class="muted center">مفيش خلطات في اليوم ده</p>') +
     '<button class="btn l" style="margin-top:8px" onclick="prodOld=null;renderProd()">قفل</button></div>';
 }
 function oldProdSet(id, k, v) {
   var o = (prodOld.rows || []).filter(function (x) { return x.id === id; })[0]; if (!o || o[k] === v) return;
-  if (!confirm('تغيّر نوع الإضافة لـ ' + o.client + ' (' + (o.time || '') + ') من «' + (o[k] || '—') + '» لـ «' + (v || '—') + '»؟')) return renderProd();
+  var LB = { admix_type: 'نوع الإضافة', admix2_type: 'نوع الإضافة التانية', water: 'المية', admix: 'جرعة الإضافة', cement: 'الأسمنت', sand: 'الرمل', agg1: 'سن 1', agg2: 'سن 2' };
+  if (/^(water|admix|cement|sand|agg1|agg2)$/.test(k)) { if (v === '' || isNaN(+v) || +v < 0) { toast('اكتب رقم'); return renderProd(); } v = +v; if (+o[k] === v) return; }
+  if (!confirm('تغيّر ' + (LB[k] || k) + ' لـ ' + o.client + ' (' + (o.time || '') + (+o.adj ? ' · تعديل ' + o.adj : '') + ') من «' + (o[k] === '' || o[k] == null ? '—' : o[k]) + '» لـ «' + (v === '' ? '—' : v) + '»؟')) return renderProd();
   var it = JSON.parse(JSON.stringify(o)); it[k] = v; it.ts = Date.now(); delete it.synced;
   api({ action: 'prod', code: S.code, items: [it], day: prodOld.date }).then(function (r) {
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || ''));
@@ -1544,6 +1548,8 @@ function saveProdForm() { if (gNo()) return;
   if (!+f.adj && !String(f.cement_type || '').trim()) return toast('اكتب نوع الأسمنت');
   if (f.admix_type && Object.keys(S.admTypes || {}).length && !(S.admTypes || {})[String(f.admix_type).trim()]) return toast('⚠️ نوع الإضافة «' + f.admix_type + '» مش موجود — اختار من القايمة');
   if (+f.admix2 && !String(f.admix2_type || '').trim()) return toast('اختار نوع الإضافة التانية');
+  var chk = [['water', 'المية', 140, 230, 'كجم/م³'], ['admix', 'الإضافة', 2, 14, 'كجم/م³'], ['cement', 'الأسمنت', 150, 550, 'كجم/م³'], ['sand', 'الرمل', 400, 1100, 'كجم/م³'], ['agg1', 'سن 1', 0, 1200, 'كجم/م³'], ['agg2', 'سن 2', 0, 1200, 'كجم/م³']].filter(function (c) { var v = f[c[0]]; return v !== '' && v != null && !isNaN(+v) && (+v < c[2] || +v > c[3]); });
+  if (chk.length && !confirm('⚠️ راجع الأرقام دي — شكلها غلط في الكتابة:\n\n' + chk.map(function (c) { return '• ' + c[1] + ' = ' + f[c[0]] + ' ' + c[4] + ' (الطبيعي من ' + c[2] + ' لـ ' + c[3] + ')'; }).join('\n') + '\n\nلو متأكد دوس OK')) return;   // زي 1180 بدل 180
   if (f.admix2_type && !+f.admix2) { f.admix2_type = ''; f.admix2 = ''; }
   delete f._adm2; f.badT = 0;
   if (!+f.adj && f.silo) { S.silos = S.silos || {}; S.silos[String(f.silo).trim()] = { cement_type: f.cement_type, source: f.source }; }
@@ -3701,7 +3707,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v242', updShown = false;
+var APP_V = 'site-sheet-v244', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
