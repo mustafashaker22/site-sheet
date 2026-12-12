@@ -1943,7 +1943,7 @@ function whCall(b, msg) {
 }
 // 🧱 إجمالي صرف الأسمنت: كل نوع لوحده + «؟» بالأحمر + الإجمالي لو الـ «؟» اتحسبوا OPC
 function cemSumHtml(rows, k, title, flat) {
-  var f = function (v) { return (Math.round((+v || 0) * 10) / 10).toLocaleString('en'); }, unk = 0, by = [];
+  var f = function (v) { return (Math.round((+v || 0) * 1000) / 1000).toLocaleString('en', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }, unk = 0, by = [];
   (rows || []).forEach(function (r) { var q = +r[k] || 0; if (!q) return; if (r.type === '؟') unk += q; else by.push({ t: r.type, q: q }); });
   if (!by.length && !unk) return '';
   var tot = by.reduce(function (a, x) { return a + x.q; }, 0), opc = by.filter(function (x) { return /opc/i.test(x.t); })[0];
@@ -2035,7 +2035,7 @@ function whConsHtml() {
   var d = wc.d;
   if (!d) return h + '<p class="center muted">⏳ بيحسب…</p>';
   if (d.err) return h + '<p class="center" style="color:#c0392b">⚠️ ' + esc(d.err) + '</p>';
-  function n(v) { v = +v || 0; return '<span dir="ltr" style="unicode-bidi:isolate;' + (v < 0 ? 'color:#c0392b;font-weight:bold' : '') + '">' + (Math.round(v * 10) / 10).toLocaleString('en') + '</span>'; }
+  function n(v) { v = +v || 0; return '<span dir="ltr" style="unicode-bidi:isolate;' + (v < 0 ? 'color:#c0392b;font-weight:bold' : '') + '">' + (Math.round(v * 1000) / 1000).toLocaleString('en', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + '</span>'; }   // الاستهلاك: 3 أرقام بعد العلامة
   function tbl(title, rows, nm, unit, extra) {
     if (!rows.length) return '<div class="card"><h3 style="margin-top:0">' + title + '</h3><p class="muted" style="margin:0">مفيش حركة في الفترة دي</p></div>';
     return '<div class="card" style="padding:10px 8px"><h3 style="margin:0 4px 6px">' + title + ' <span class="muted" style="font-size:12px;font-weight:normal">(' + unit + ')</span></h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;text-align:center">' +
@@ -3655,7 +3655,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v216', updShown = false;
+var APP_V = 'site-sheet-v217', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
