@@ -1936,6 +1936,20 @@ function whCall(b, msg) {
   return api(b).then(function (r) { whBusy = false; if (!r || !r.ok) { toast('❌ ' + ((r && r.error) || 'مشكلة')); return renderWh(); } if (r.canRaw !== undefined) whD = r; if (msg) toast(msg); renderWh(); return r; })
     .catch(function () { whBusy = false; toast('⚠️ مشكلة في النت'); renderWh(); });
 }
+// 🧱 إجمالي صرف الأسمنت: كل نوع لوحده + «؟» بالأحمر + الإجمالي لو الـ «؟» اتحسبوا OPC
+function cemSumHtml(rows, k, title, flat) {
+  var f = function (v) { return (Math.round((+v || 0) * 10) / 10).toLocaleString('en'); }, unk = 0, by = [];
+  (rows || []).forEach(function (r) { var q = +r[k] || 0; if (!q) return; if (r.type === '؟') unk += q; else by.push({ t: r.type, q: q }); });
+  if (!by.length && !unk) return '';
+  var tot = by.reduce(function (a, x) { return a + x.q; }, 0), opc = by.filter(function (x) { return /opc/i.test(x.t); })[0];
+  var h = '<div ' + (flat ? 'style="margin-top:10px;border-top:1px solid #eee;padding-top:8px"' : 'class="card"') + '><b>📊 ' + title + '</b><div style="line-height:2;margin-top:4px">' +
+    by.map(function (x) { return esc(x.t) + ': <b dir="ltr" style="unicode-bidi:isolate">' + f(x.q) + '</b> طن'; }).join(' · ') +
+    (unk ? '<br><span style="color:#c0392b;font-weight:bold">🔴 مش معروف نوعه «؟»: <span dir="ltr" style="unicode-bidi:isolate">' + f(unk) + '</span> طن</span>' : '') +
+    '<br>الإجمالي: <b dir="ltr" style="unicode-bidi:isolate">' + f(tot + unk) + '</b> طن' + (unk ? ' <span class="muted">(منهم ' + f(unk) + ' «؟»)</span>' : '') + '</div>';
+  if (unk) h += '<div style="background:#eef6ee;border-radius:8px;padding:6px 10px;margin-top:4px">لو الـ ' + f(unk) + ' طن «؟» دول OPC ← <b>OPC = <span dir="ltr" style="unicode-bidi:isolate">' + f((opc ? opc.q : 0) + unk) + '</span> طن</b>' +
+    (by.length > 1 || (by.length === 1 && !opc) ? ' <span class="muted">(والإجمالي زي ما هو ' + f(tot + unk) + ')</span>' : '') + '</div>';
+  return h + '</div>';
+}
 function whNum(v) { return Math.round((+v || 0) * 10) / 10; }
 /** مدير المحطة: إنتاج النهارده لحد دلوقتي (من خروج العربيات) */
 function whProdNowHtml(p) {
@@ -2021,14 +2035,15 @@ function whConsHtml() {
     if (!rows.length) return '<div class="card"><h3 style="margin-top:0">' + title + '</h3><p class="muted" style="margin:0">مفيش حركة في الفترة دي</p></div>';
     return '<div class="card" style="padding:10px 8px"><h3 style="margin:0 4px 6px">' + title + ' <span class="muted" style="font-size:12px;font-weight:normal">(' + unit + ')</span></h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;text-align:center">' +
       '<tr style="background:#eef3f9"><th style="padding:5px;text-align:right">الصنف</th><th>أول المدة</th><th>توريد</th><th>استهلاك</th><th>جرد / بداية</th><th>آخر المدة</th></tr>' +
-      rows.map(function (r) { return '<tr style="border-top:1px solid #eef1f4' + (r.end < 0 ? ';background:#fdf2f2' : '') + '"><td style="padding:6px 4px;text-align:right"><b>' + esc(r[nm]) + '</b>' + (extra ? extra(r) : '') + '</td><td>' + n(r.open) + '</td><td>' + n(r.inQ) + '</td><td><b>' + n(r.outQ) + '</b></td><td>' + (r.adj ? n(r.adj) : '—') + '</td><td><b>' + n(r.end) + '</b></td></tr>'; }).join('') + '</table></div></div>';
+      rows.map(function (r) { return '<tr style="border-top:1px solid #eef1f4' + (r.type === '؟' ? ';background:#fdecea;color:#c0392b' : r.end < 0 ? ';background:#fdf2f2' : '') + '"><td style="padding:6px 4px;text-align:right"><b>' + esc(r[nm]) + '</b>' + (extra ? extra(r) : '') + '</td><td>' + n(r.open) + '</td><td>' + n(r.inQ) + '</td><td><b>' + n(r.outQ) + '</b></td><td>' + (r.adj ? n(r.adj) : '—') + '</td><td><b>' + n(r.end) + '</b></td></tr>'; }).join('') + '</table></div></div>';
   }
   h += '<div class="card" style="text-align:center"><span class="muted">الخرسانة المنتجة من ' + esc(d.from) + ' لحد ' + esc(d.to) + '</span><div style="font-size:26px;font-weight:bold;color:#1f4e78">' + (d.m3 || 0) + ' م³</div><span class="muted">' + (d.trucks || 0) + ' عربية</span></div>';
   var neg = [].concat(d.raw || [], d.cement || [], d.admix || []).filter(function (r) { return r.end < 0; });
   if (neg.length) h += '<div class="alert r">🔴 ' + neg.map(function (r) { return esc(r.mat || r.type); }).join('، ') + ' بالسالب — غالباً فيه توريد متسجلش، أو محتاج بداية مدة / جرد.</div>';
   var pm = function (r) { return r.perM3 != null && r.outQ ? '<div class="muted" style="font-size:11px">' + r.perM3 + ' كجم/م³</div>' : ''; };
   var rawM = (d.raw || []).filter(function (r) { return !/سولار|ديزل|جاز/.test(r.mat); }), oth = (d.raw || []).filter(function (r) { return /سولار|ديزل|جاز/.test(r.mat); });
-  h += tbl('🧱 الأسمنت', d.cement || [], 'type', 'طن', pm);
+  h += tbl('🧱 الأسمنت', d.cement || [], 'type', 'طن', function (r) { return r.type === '؟' ? '<div style="font-size:11px">نوعه مش معروف — اتصرف والسايلو فاضي على الدفتر</div>' : pm(r); });
+  h += cemSumHtml(d.cement || [], 'outQ', 'إجمالي صرف الأسمنت في الفترة');
   h += tbl('🏗 السن والرمل', rawM, 'mat', 'طن', function (r) { return (r.auto ? '' : '<div class="muted" style="font-size:11px">مش بيتخصم لوحده</div>') + pm(r); });
   h += tbl('🧴 الإضافات', d.admix || [], 'type', 'كجم', function (r) { return (r.site ? '<div class="muted" style="font-size:11px">منها في الموقع ' + r.site + '</div>' : '') + (r.dens && r.dens !== 1 ? '<div class="muted" style="font-size:11px">آخر المدة ≈ <span dir="ltr" style="unicode-bidi:isolate">' + r.endL + '</span> لتر</div>' : ''); });
   if (oth.length) h += tbl('⛽ السولار', oth, 'mat', 'لتر', function (r) { return (r.byT || []).map(function (x) { return '<div class="muted" style="font-size:11px">' + esc(x.t) + ': ' + x.q + '</div>'; }).join('') || '<div class="muted" style="font-size:11px">الصرف بيتسجل يدوي</div>'; });
@@ -2717,7 +2732,7 @@ function renderBook() {
       '<table style="width:100%;border-collapse:collapse;font-size:14px"><tr class="muted" style="font-size:12px"><td ' + td + '>النوع</td><td ' + td + '>بداية</td><td ' + td + '>توريد</td><td ' + td + '>استهلاك</td><td ' + td + '>تسوية جرد</td><td ' + td + '>الرصيد</td></tr>' +
       R.map(function (x) { return row(x); }).join('') + (R.length > 1 ? row(Object.assign({ type: 'الإجمالي' }, tot), true) : '') + '</table>' +
       '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">' + R.map(function (x) { return '<div style="flex:1;min-width:120px;background:#f6f8fa;border-radius:8px;padding:6px;text-align:center"><b>' + esc(x.type) + ' النهارده</b><br><span style="color:#1e7d32">توريد ' + f(x.inToday) + '</span> · <span style="color:#c0392b">استهلاك ' + f(x.outToday) + '</span></div>'; }).join('') + '</div>' +
-      (bookType.short ? '<p style="color:#c0392b;margin:6px 0 0">⚠️ ' + f(bookType.short) + ' طن اتصرفوا من سايلو مكانش فيه رصيد (نوعهم «؟»)</p>' : '') +
+      (bookType.short ? '<p style="color:#c0392b;margin:6px 0 0">⚠️ ' + f(bookType.short) + ' طن اتصرفوا من سايلو مكانش فيه رصيد (نوعهم «؟»)</p>' : '') + cemSumHtml(R, 'outQ', 'إجمالي الصرف من بداية المدة', 1) +
       '<p class="muted" style="font-size:12px;margin:6px 0 0">تسوية الجرد = فرق الجرد المعتمد (سالب = عجز، موجب = زيادة).</p></div>';
   }
   if (!L) h += '<p class="center muted">⏳ بيحسب…</p>';
@@ -3638,7 +3653,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v205', updShown = false;
+var APP_V = 'site-sheet-v206', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
