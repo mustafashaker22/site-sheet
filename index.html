@@ -3638,7 +3638,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v209', updShown = false;
+var APP_V = 'site-sheet-v210', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
@@ -3666,6 +3666,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
  */
 var pS = { q: '', all: 0 }, pR = null;
 function partsHtml(d) {
+  if (pI) return partItemHtml(d);
   if (pR) return partsRepHtml(d);
   var P = d.parts || [], low = P.filter(function (x) { return x.low && x.bal > 0; }), zeroMin = P.filter(function (x) { return x.min > 0 && x.bal <= 0; }), wb = P.filter(function (x) { return x.bal > 0; }).length;
   var h = d.partsErr ? '<div class="alert r">⚠️ قطع الغيار: ' + esc(d.partsErr) + '</div>' : '';
@@ -3679,11 +3680,11 @@ function partsHtml(d) {
     (d.boss || S.mgr ? '<button class="btn l" onclick="partImpPick()">📥 استيراد شيت قطع الغيار</button>' : '<span></span>') + '</div>';
   var q = pS.q.trim().toLowerCase(), L = P.filter(function (x) { return q ? (x.name.toLowerCase().indexOf(q) >= 0 || String(x.code).indexOf(q) >= 0 || String(x.shelf || '').toLowerCase() === q) : pS.all || x.bal > 0; });
   h += '<div class="card" style="padding:0"><div style="padding:8px 12px"><b>📦 الرصيد</b> <span class="muted" style="font-size:12px">(' + (q ? L.length + ' نتيجة' : pS.all ? 'كل الأصناف' : 'اللي ليها رصيد بس') + ')</span>' +
-    '<input id="pQ" placeholder="🔍 دوّر بالاسم أو الكود أو الرف" value="' + esc(pS.q) + '" oninput="pS.q=this.value;partsRe()" style="margin-top:6px">' +
+    '<input id="pQ" placeholder="🔍 دوّر على قطعة بالاسم أو الكود أو الرف — ودوس عليها تشوف تفاصيلها" value="' + esc(pS.q) + '" oninput="pS.q=this.value;partsRe()" style="margin-top:6px">' +
     (q ? '' : '<label class="muted" style="font-size:13px"><input type="checkbox"' + (pS.all ? ' checked' : '') + ' onchange="pS.all=this.checked?1:0;partsRe()"> اعرض الأصناف اللي رصيدها صفر كمان</label>') + '</div>' +
     (L.length ? L.slice(0, 120).map(function (x) {
       var bad = x.min > 0 && x.bal <= x.min;
-      return '<div style="padding:6px 12px;border-top:1px solid #eee;display:flex;justify-content:space-between;gap:6px' + (bad ? ';background:#fdf2f2' : '') + '"><span><b>' + esc(x.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(x.code) + (x.shelf ? ' · رف ' + esc(x.shelf) : '') + (x.min ? ' · حد الطلب ' + x.min : '') + '</span></span>' +
+      return '<div style="padding:6px 12px;border-top:1px solid #eee;display:flex;justify-content:space-between;gap:6px;cursor:pointer' + (bad ? ';background:#fdf2f2' : '') + '" onclick="pItem(\'' + esc(x.code) + '\')"><span><b>' + esc(x.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(x.code) + (x.shelf ? ' · رف ' + esc(x.shelf) : '') + (x.min ? ' · حد الطلب ' + x.min : '') + '</span></span>' +
         '<b style="white-space:nowrap;color:' + (x.bal <= 0 ? '#c0392b' : bad ? '#c0392b' : '#1f4e78') + '">' + whNum(x.bal) + ' ' + esc(x.unit) + '</b></div>';
     }).join('') + (L.length > 120 ? '<p class="muted center" style="font-size:12px">ظاهر أول 120 — دوّر عشان تلاقي الباقي</p>' : '') : '<p class="muted" style="padding:0 12px 10px">' + (P.length ? 'مفيش نتايج' : 'استورد شيت قطع الغيار أو ضيف الأصناف من «➕ صنف جديد»') + '</p>') + '</div>';
   var nm = {}; (d.items || []).forEach(function (x) { nm[x.code] = x.name; });
@@ -3719,6 +3720,29 @@ function partPr(code) {
   var prn = prompt('🧾 طلب شراء: ' + (it.name || code) + '\nرقم طلب الشراء (PR):'); if (!prn) return;
   var q = prompt('الكمية المطلوبة (' + (it.unit || '') + '):', sug); if (!q) return;
   whCall({ op: 'partpr', pcode: code, pr: prn, qty: q }, '🧾 اتسجل طلب الشراء — هيفضل يطلع تنبيه لحد ما يوصل');
+}
+/* ---------- 🔍 كارت القطعة ---------- */
+var pI = null;
+function pItem(c) { pI = { code: c, d: null }; renderWh(); window.scrollTo(0, 0);
+  api({ action: 'wh', code: S.code, op: 'partitem', pcode: c }).then(function (r) { if (!r || r.ok === false) { pI = null; renderWh(); return toast('❌ ' + ((r && r.error) || '')); } if (pI && pI.code === c) { pI.d = r; renderWh(); } }).catch(function () { toast('مشكلة في النت'); }); }
+function partItemHtml(d) {
+  var h = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🔍 تفاصيل القطعة</h3><button class="btn l mini" onclick="pI=null;renderWh()">رجوع</button></div>';
+  var R = pI.d; if (!R) return h + '<p class="center muted">⏳ بيحمّل…</p></div>';
+  var x = R.item, f = function (v) { return whNum(v); }, bad = x.min > 0 && x.bal <= x.min;
+  h += '<div style="font-size:18px;font-weight:bold;margin-top:6px">' + esc(x.name) + '</div><div class="muted">كود ' + esc(x.code) + (x.shelf ? ' · رف <b>' + esc(x.shelf) + '</b>' : '') + '</div>' +
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;text-align:center">' +
+    [['الرصيد', f(x.bal) + ' ' + esc(x.unit), x.bal <= 0 || bad ? '#c0392b' : '#1f4e78'], ['حد الطلب', x.min || '—'], ['الحد الأقصى', x.max || '—'], ['وارد', f(x.inQ)], ['منصرف', f(x.outQ)], ['آخر صرف', x.last ? x.last.slice(5).split('-').reverse().join('/') : '—']].map(function (y) {
+      return '<div style="background:#f6f8fa;border-radius:8px;padding:6px 2px"><div class="muted" style="font-size:12px">' + y[0] + '</div><b' + (y[2] ? ' style="color:' + y[2] + '"' : '') + '>' + y[1] + '</b></div>'; }).join('') + '</div>' +
+    (bad ? '<div class="alert r" style="margin-top:8px">⚠️ وصل للحد الأدنى' + (pHasPr(x.code) ? ' — عليه طلب شراء' : '') + '</div>' : '') +
+    '<div class="g2" style="gap:6px;margin-top:8px"><button class="btn g" onclick="pI=null;whNew(\'part\',\'منصرف\');whF.item=\'' + esc(x.code) + ' — ' + esc(x.name).replace(/'/g, '') + '\';renderWh()">🔧 صرف</button><button class="btn" onclick="pI=null;whNew(\'part\',\'وارد\');whF.item=\'' + esc(x.code) + ' — ' + esc(x.name).replace(/'/g, '') + '\';renderWh()">📦 وارد</button></div>' + pPrBtn(x.code).replace('<br>', '') + '</div>';
+  var open = R.pos.filter(function (p) { return p.diff > 0; });
+  if (R.pos.length) h += '<div class="card"><b>🧾 طلبات الشراء (' + R.pos.length + (open.length ? ' · ' + open.length + ' لسه مجتش' : '') + ')</b>' + R.pos.map(function (p) {
+    return '<div style="border-top:1px solid #eee;padding:4px 0;font-size:14px">' + (p.po ? 'PO ' + esc(p.po) : '') + (p.pr ? ' PR ' + esc(p.pr) : '') + ' · مطلوب ' + f(p.qty) + ' · وصل ' + f(p.recv) + (p.diff > 0 ? ' · <b style="color:#c0392b">ناقص ' + f(p.diff) + '</b>' : ' ✅') + '<div class="muted" style="font-size:12px">' + esc(p.vendor || '') + (p.d1 ? ' · ' + esc(p.d2 || p.d1) : '') + '</div></div>'; }).join('') + '</div>';
+  if (R.byEq.length) h += '<div class="card"><b>🚚 اتصرفت على</b>' + R.byEq.map(function (e) { return '<div style="display:flex;justify-content:space-between;border-top:1px solid #eee;padding:4px 0;font-size:14px"><span>' + esc(e.eq) + '</span><b>' + f(e.qty) + ' ' + esc(x.unit) + '</b></div>'; }).join('') + '</div>';
+  h += '<div class="card" style="padding:0"><div style="padding:8px 12px"><b>🕘 الحركات (' + R.nMoves + ')</b>' + (R.nMoves > 60 ? ' <span class="muted" style="font-size:12px">آخر 60</span>' : '') + '</div>' + R.moves.map(function (m) {
+    return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px' + (m.cancelled ? ';opacity:.5;text-decoration:line-through' : '') + '"><div style="display:flex;justify-content:space-between"><span>' + (m.pending ? '⏳ ' : '') + (m.kind === 'منصرف' ? '🔧 صرف' : m.kind === 'وارد' ? '📦 وارد' : '📏 ' + esc(m.kind)) + (m.eq ? ' → ' + esc(m.eq) : '') + (m.sup ? ' · ' + esc(m.sup) : '') + '</span><b style="color:' + (m.kind === 'منصرف' ? '#c0392b' : '#1e7d32') + '">' + (m.kind === 'منصرف' ? '−' : m.kind === 'وارد' ? '+' : '=') + f(m.qty) + '</b></div>' +
+      '<div class="muted" style="font-size:12px">' + esc(m.date) + ' · ' + esc(m.by) + (m.recv ? ' · استلم ' + esc(m.recv) : '') + (m.note ? ' · ' + esc(m.note) : '') + '</div></div>'; }).join('') + '</div>';
+  return h;
 }
 function partsRe() { var a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; renderWh(); if (id) { var e = document.getElementById(id); if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch (x) {} } } }
 
