@@ -1998,11 +1998,11 @@ function whImpRead(f) {
     var mats = (whD && whD.mats) || ['سن 1', 'سن 2', 'رمل', 'سولار'], all = [];
     var dstr = function (v) { if (v instanceof Date) return v.getFullYear() + '-' + pad(v.getMonth() + 1) + '-' + pad(v.getDate()); var m = String(v).match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/); return m ? m[3] + '-' + pad(+m[2]) + '-' + pad(+m[1]) : ''; };
     var sv = function (r, k) { if (C[k] < 0) return ''; var v = r[C[k]]; return v === null || v === undefined ? '' : String(v).trim(); };
-    A.slice(hr + 1).forEach(function (r) { var mat = sv(r, 'mat'), dt = dstr(r[C.date]); if (!dt || mats.indexOf(mat) < 0) return; var g = +String(r[C.tons]).replace(',', '.'); if (!(g > 0)) return;
+    A.slice(hr + 1).forEach(function (r) { var mat = sv(r, 'mat'), dt = dstr(r[C.date]); if (!dt || dt < '2026-12-01' || mats.indexOf(mat) < 0) return;   // قبل 1/12 كانت تجربة — مبتتحسبش var g = +String(r[C.tons]).replace(',', '.'); if (!(g > 0)) return;
       all.push({ n: sv(r, 'n'), date: dt, mat: mat, sup: sv(r, 'sup'), src: sv(r, 'src'), addno: sv(r, 'addno'), truck: sv(r, 'truck'), ticket: sv(r, 'ticket'), tons: g, disc: +sv(r, 'disc') || 0, sap: sv(r, 'sap'), note: 'مستخلص المخزن م ' + sv(r, 'n') + (sv(r, 'note') ? ' · ' + sv(r, 'note') : '') }); });
     if (!all.length) return alert('مالقيتش توريدات ' + mats.join(' / ') + ' في الشيت');
     var months = {}; all.forEach(function (x) { months[x.date.slice(0, 7)] = 1; }); var ml = Object.keys(months).sort(), def = ml.indexOf(today().slice(0, 7)) >= 0 ? today().slice(0, 7) : ml[ml.length - 1];
-    var mo = prompt('الشهور اللي في الشيت: ' + ml.join(' ، ') + '\n\nاكتب «الكل» عشان ياخد كل الاستلامات اللي فاتت، أو اكتب شهر واحد (زي ' + def + '):', 'الكل'); if (!mo) return; mo = mo.trim();
+    var mo = prompt('الشهور اللي في الشيت: ' + ml.join(' ، ') + '\n\nاكتب «الكل» عشان ياخد كل الاستلامات من 1/12، أو اكتب شهر واحد (زي ' + def + '):', 'الكل'); if (!mo) return; mo = mo.trim();
     var allM = /^(ال)?كل$/.test(mo), L = all.filter(function (x) { return allM || x.date.slice(0, 7) === mo; }); if (!L.length) return alert('مفيش توريدات في ' + mo);
     L.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     var sm = {}; L.forEach(function (x) { var o = sm[x.mat] = sm[x.mat] || { n: 0, q: 0 }; o.n++; o.q += x.tons; });
@@ -2363,7 +2363,8 @@ function whSave() {
   if (f.type === 'raw' && f.kind === 'صرف') { var tg = [f.ttype, String(f.tid || '').trim()].filter(Boolean).join(' '); if (!f.ttype || (f.ttype !== 'مولد' && !String(f.tid || '').trim())) return toast('اختار اتصرف على إيه واكتب رقمه'); if (!(+f.tons > 0)) return toast('اكتب الكمية باللتر');
     return whCall({ op: 'rawsave', item: { kind: 'صرف', mat: 'سولار', tons: f.tons, sup: f.sup, ticket: f.meter, truck: tg, date: f.date, time: f.time, note: f.note } }, '⛽ اتسجل صرف السولار').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'raw') { if (!f.mat) return toast('اختار الخامة'); if (f.kind === 'توريد' && !f.sup) return toast('اختار المورد'); if (!(+f.tons >= 0) || f.tons === '' || f.tons == null) return toast('اكتب الكمية');
-    return whCall({ op: 'rawsave', item: { kind: f.kind, mat: f.mat, tons: f.tons, sup: f.sup, ticket: f.ticket, truck: f.truck, pol: f.pol, src: f.src, addno: f.addno, disc: f.disc, sap: f.sap, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
+    return whCall({ op: 'rawsave', item: { kind: f.kind, mat: f.mat, tons: f.tons, sup: f.sup, ticket: f.ticket, truck: f.truck, pol: f.pol, src: f.src, addno: f.addno, disc: f.disc, sap: f.sap, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh();
+      var c = r.cnt; if (c) alert(c.first ? '📌 ' + c.mat + ': أول بداية مدة (' + c.act + ' ' + c.unit + ') — مفيش دفتري قبلها نقارن بيه' : (c.diff < -0.05 ? '🔴 ' : c.diff > 0.05 ? '🟢 ' : '✅ ') + c.mat + '\n\nالدفتري: ' + c.book + ' ' + c.unit + '\nالفعلي (الجرد): ' + c.act + ' ' + c.unit + '\n\n← ' + c.word + (Math.abs(c.diff) >= 0.05 ? ' ' + c.unit : '')); } }); }
   if (f.type === 'part') { var code = String(f.item || '').split(' — ')[0]; if (!code) return toast('اختار الصنف');
     return whCall({ op: 'partsave', item: { kind: f.kind, code: code, qty: f.qty, eq: f.eq, recv: f.recv, sup: f.sup, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
   if (f.type === 'item') return whCall({ op: 'itemsave', item: { code: f.code, name: f.name, unit: f.unit, min: f.min } }, '✅ اتضاف الصنف').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } });
@@ -2689,8 +2690,11 @@ function saveCount() { if (gNo()) return;
     if (!confirm('بداية مدة جديدة من ' + f.date + ' ' + f.time + '؟ الدفتري هيبدأ من الأرقام دي.')) return;
     return api({ action: 'opening', code: S.code, count: { date: f.date, time: fixT(f.time) || '00:00', silos: f.silos, admix: f.admix } }).then(function (r) {
       if (!r || !r.ok) return toast('⚠️ ' + ((r && r.error) || 'مشكلة'));
-      if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; save(); countForm = null; bookData = r.items; showBook();
-      toast('✅ بداية المدة اتسجلت');
+      if (r.silos) S.siloSt = r.silos; if (r.admix) S.admix = r.admix; save(); countForm = null; bookData = r.items;
+      countResult = { at: Date.now(), html: '<div class="card" style="border:2px solid #1e7d32"><h3>📌 بداية المدة اتسجلت — الفرق عن الدفتري</h3><p class="muted" style="margin:0 0 4px">الفعلي أكبر من الدفتري = زيادة · أقل = عجز</p>' + (r.report || []).map(function (x) {
+        return '<div style="padding:4px 0;color:' + (x.red ? '#c0392b' : x.diff > 0.05 ? '#1e7d32' : 'inherit') + '">' + (x.first ? '• ' + esc(x.name) + ': ' + x.act + ' ' + x.unit + ' <span class="muted">(أول بداية مدة — مفيش دفتري قبلها)</span>' : (x.red ? '🔴 ' : x.diff > 0.05 ? '🟢 ' : '✅ ') + esc(x.name) + ': دفتري ' + x.book + ' · فعلي ' + x.act + ' ' + x.unit + ' ← <b>' + esc(x.word) + '</b>' + (x.pct && Math.abs(x.diff) >= 0.05 ? ' (' + x.pct + '%)' : '')) + '</div>';
+      }).join('') + '</div>' };
+      renderSilo(); window.scrollTo(0, 0); toast('✅ بداية المدة اتسجلت');
     }).catch(function () { toast('⚠️ مشكلة في النت'); });
   }
   api({ action: 'count', code: S.code, count: { date: f.date, time: nowHM(), silos: f.silos, admix: f.admix } }).then(function (r) {
@@ -3659,7 +3663,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v221', updShown = false;
+var APP_V = 'site-sheet-v222', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
