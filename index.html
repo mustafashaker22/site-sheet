@@ -2419,12 +2419,12 @@ function renderAdmin() {
   else if (admTab === 'users') {
     h += tgHtml();
     h += '<div class="card"><h3>➕ مستخدم جديد (فني، مشرف، مشرف تنفيذ، مدير محطة، صيانة، مخزن، دايركتور، محاسب، ضيف)</h3><label>الاسم</label><input id="auName" placeholder="الاسم بالكامل">' +
-      '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option><option>أمين مخزن</option><option>مدير صيانة</option><option>مدير محطة</option><option value="دايركتور جودة">🎓 دايركتور جودة (المكعبات والتكسير المعتمدة)</option><option value="ضيف">👀 ضيف (يتفرج على كل حاجة من غير تعديل)</option><option value="محاسب">🧾 محاسب (الإنتاجية المأكدة + Excel)</option><option value="مشرف تنفيذ">👷 مشرف تنفيذ (متابعة العربيات + الأعطال)</option></select></div>' +
+      '<div class="g2"><div><label>الدور</label><select id="auRole"><option>فني</option><option>مشرف</option><option>أمين مخزن</option><option>مهندس صيانة</option><option>مدير صيانة</option><option>مدير محطة</option><option value="دايركتور جودة">🎓 دايركتور جودة (المكعبات والتكسير المعتمدة)</option><option value="ضيف">👀 ضيف (يتفرج على كل حاجة من غير تعديل)</option><option value="محاسب">🧾 محاسب (الإنتاجية المأكدة + Excel)</option><option value="مشرف تنفيذ">👷 مشرف تنفيذ (متابعة العربيات + الأعطال)</option></select></div>' +
       '<div><label>الكود (اختياري)</label><input id="auCode" inputmode="numeric" placeholder="سيبه فاضي = يتعمل لوحده"></div></div>' +
       '<div style="height:8px"></div><button class="btn" onclick="admAddUser()">➕ إضافة</button></div>';
-    var grp = { 'مشرف': [], 'فني': [], 'مدير': [], 'عرض': [], 'ضيف': [], 'محاسب': [], 'مشرف تنفيذ': [], 'أمين مخزن': [], 'مدير صيانة': [], 'مدير محطة': [] };
+    var grp = { 'مشرف': [], 'فني': [], 'مدير': [], 'عرض': [], 'ضيف': [], 'محاسب': [], 'مشرف تنفيذ': [], 'أمين مخزن': [], 'مهندس صيانة': [], 'مدير صيانة': [], 'مدير محطة': [] };
     admD.users.forEach(function (x) { var rr = String(x.role || ''); (grp[rr] || (/تنفيذ/.test(rr) ? grp['مشرف تنفيذ'] : /محاسب|حسابات/.test(rr) ? grp['محاسب'] : /ضيف|تصفح/.test(rr) ? grp['ضيف'] : /دايركت|ديركت|عرض/i.test(rr) ? grp['عرض'] : /أمين|امين/.test(rr) ? grp['أمين مخزن'] : /صيان/.test(rr) ? grp['مدير صيانة'] : /محط/.test(rr) ? grp['مدير محطة'] : /مدير/.test(rr) ? grp['مدير'] : /مشرف/.test(rr) ? grp['مشرف'] : grp['فني'])).push(x); });
-    ['مشرف', 'فني', 'مدير محطة', 'مدير صيانة', 'أمين مخزن', 'مشرف تنفيذ', 'عرض', 'محاسب', 'ضيف'].forEach(function (g) { if (!grp[g].length && ['مشرف', 'فني'].indexOf(g) < 0) return;
+    ['مشرف', 'فني', 'مدير محطة', 'مهندس صيانة', 'مدير صيانة', 'أمين مخزن', 'مشرف تنفيذ', 'عرض', 'محاسب', 'ضيف'].forEach(function (g) { if (!grp[g].length && ['مشرف', 'فني'].indexOf(g) < 0) return;
       h += '<div class="card list" style="padding:0"><h3 style="padding:10px 10px 0">' + (g === 'مشرف' ? '🧑‍💼 المشرفين' : g === 'عرض' ? '🎓 الدايركتور (المكعبات والتكسير)' : g === 'ضيف' ? '👀 ضيوف (تصفح بس)' : g === 'محاسب' ? '🧾 المحاسبين (الإنتاجية المأكدة)' : g === 'مشرف تنفيذ' ? '👷 مشرفين التنفيذ' : g === 'فني' ? '👷 الفنيين' : ({ 'مدير محطة': '🏭 مدير المحطة', 'مدير صيانة': '🔧 الصيانة', 'أمين مخزن': '📦 المخزن' })[g]) + ' (' + grp[g].filter(function (x) { return x.status === 'فعال'; }).length + ' فعال)</h3>' +
         grp[g].map(function (x) {
           var off = x.status === 'موقوف', k = esc(x.name);
@@ -3638,7 +3638,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v208', updShown = false;
+var APP_V = 'site-sheet-v209', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
