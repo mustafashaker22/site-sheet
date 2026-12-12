@@ -2656,8 +2656,12 @@ function saveAdmForm() { if (gNo()) return;
   }).catch(function () { toast('⚠️ محتاج نت عشان التوريد يتسجل'); });
 }
 function newCount(kind) {
-  countForm = { kind: kind || 'جرد', date: today(), time: kind === 'بداية' ? '00:00' : nowHM(), silos: (S.siloSt || []).map(function (x) { return { silo: x.silo, book: x.total, tons: '' }; }),
-    admix: (S.admix || []).map(function (a) { return { type: a.type, book: a.l, l: '' }; }) };
+  var SB = {}; (S.siloSt || []).forEach(function (x) { SB[String(x.silo)] = x.total; });
+  var AB = {}, AT = []; (S.admix || []).forEach(function (a) { AB[a.type] = a.l; if (AT.indexOf(a.type) < 0) AT.push(a.type); });
+  AT.slice().forEach(function (t) { var b = String(t).replace(/^م2\s+/, ''); [b, 'م2 ' + b].forEach(function (x) { if (AT.indexOf(x) < 0) AT.push(x); }); });   // 🏭 تانكات المحطتين
+  AT.sort(function (a, b) { return (/^م2/.test(a) ? 1 : 0) - (/^م2/.test(b) ? 1 : 0) || a.localeCompare(b); });
+  countForm = { kind: kind || 'جرد', date: today(), time: kind === 'بداية' ? '00:00' : nowHM(), silos: siloNames().map(function (x) { return { silo: x, book: SB[x] || 0, tons: '' }; }),
+    admix: AT.map(function (t) { return { type: t, book: AB[t] || 0, l: '' }; }) };
   renderSilo(); syncSilo(true);
   if (countForm.kind === 'جرد' && navigator.onLine) api({ action: 'book', code: S.code }).then(function (r) {   // الدفتري من بداية المدة
     if (!r || !r.ok || !countForm) return; var L = {}; (r.items || []).forEach(function (x) { if (x.opened) L[x.cat + '|' + x.name] = x.book; });
@@ -2677,8 +2681,12 @@ function renderCount() {
   if (op) row = function (lab, book, unit, path, v) { return '<div style="display:grid;grid-template-columns:1.3fr 1.6fr;gap:6px;align-items:center;border-bottom:1px solid #eee;padding:5px 0"><b>' + lab + '</b><input inputmode="decimal" placeholder="الرصيد بال' + unit + '" value="' + esc(v) + '" onchange="' + path + '=this.value;renderCount()"></div>'; };
   document.getElementById('app').innerHTML = '<div class="card"><h3>' + (op ? '📌 بداية المدة' : '📋 الجرد (الفعلي)') + '</h3><p class="muted">' + (op ? 'اكتب الرصيد اللي هتبدأ منه المدة (عادة أول الشهر). بيتحسب من الساعة 12 بالليل (00:00) أول اليوم — يعني كل العربيات والتوريد من بعد 12 بالليل بيتحسبوا عليه. الدفتري = البداية + التوريد − استهلاك العربيات.' : 'اكتب الموجود فعلاً. اللي تسيبه فاضي مش بيتجرد. الدفتري محسوب من بداية المدة ومش بيتغيّر بالجرد — الفرق بيبان عجز أو زيادة.') + '</p>' +
     (op ? '<div class="g2"><div><label>التاريخ</label><input type="date" value="' + esc(f.date) + '" onchange="countForm.date=this.value"></div><div class="tm"><label>الساعة</label><input type="text" inputmode="numeric" maxlength="5" data-t value="' + esc(f.time) + '" onchange="countForm.time=this.value"></div></div>' : '') +
-    '<h4 style="margin:8px 0 2px">الأسمنت (طن)</h4>' + (f.silos.length ? f.silos.map(function (x, i) { return row('سايلو ' + esc(x.silo), x.book, 'طن', 'countForm.silos[' + i + '].tons', x.tons); }).join('') : '<p class="muted">مفيش سايلوهات</p>') +
-    '<h4 style="margin:10px 0 2px">الإضافات (لتر)</h4>' + (f.admix.length ? f.admix.map(function (x, i) { return row(esc(x.type), x.book, 'لتر', 'countForm.admix[' + i + '].l', x.l); }).join('') : '<p class="muted">مفيش إضافات</p>') +
+    [1, 2].map(function (pl) {
+      var sl = f.silos.map(function (x, i) { return plantOf(x.silo) === pl ? row('سايلو ' + esc(x.silo), x.book, 'طن', 'countForm.silos[' + i + '].tons', x.tons) : ''; }).join('');
+      var ad = f.admix.map(function (x, i) { return (/^م2/.test(x.type) ? 2 : 1) === pl ? row(esc(x.type), x.book, 'لتر', 'countForm.admix[' + i + '].l', x.l) : ''; }).join('');
+      return '<div style="margin-top:10px;padding:6px 8px;background:#eef3f9;border-radius:8px;font-weight:bold">🏭 ' + (pl === 1 ? 'B.P1 — المحطة 1' : 'B.P2 — المحطة 2') + '</div>' +
+        '<h4 style="margin:6px 0 2px">الأسمنت (طن)</h4>' + (sl || '<p class="muted">مفيش سايلوهات</p>') + '<h4 style="margin:8px 0 2px">الإضافات (لتر)</h4>' + (ad || '<p class="muted">مفيش إضافات</p>');
+    }).join('') +
     '</div><div class="bar"><button class="btn l" style="width:32%" onclick="countForm=null;renderSilo()">رجوع</button><button class="btn g" onclick="saveCount()">' + (op ? '✅ حفظ بداية المدة' : '✅ حفظ الجرد') + '</button></div>';
 }
 function saveCount() { if (gNo()) return;
@@ -3663,7 +3671,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v222', updShown = false;
+var APP_V = 'site-sheet-v223', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
