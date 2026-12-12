@@ -3638,7 +3638,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v211', updShown = false;
+var APP_V = 'site-sheet-v212', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
@@ -3829,7 +3829,7 @@ function partsRepHtml(d) {
       return '<button class="btn ' + (pR.tab === t[0] ? 'g' : 'l') + '" style="padding:6px 2px;font-size:13px" onclick="pR.tab=\'' + t[0] + '\';renderWh()">' + t[1] + (n !== '' ? '<br><b>' + n + '</b>' : '') + '</button>'; }).join('') + '</div></div>';
   if (pR.tab === 'exp') return h + partExpHtml();
   if (!R) return h + '<p class="center muted">⏳ بيحمّل…</p>';
-  var f = function (v) { return whNum(v); }, xb = function (k) { return '<button class="btn l mini" onclick="pRepXlsx(\'' + k + '\')">⬇️ Excel</button>'; };
+  var f = function (v) { return whNum(v); }, xb = function (k) { return '<span style="white-space:nowrap"><button class="btn l mini" onclick="pRepPrint(\'' + k + '\')">🖨 طباعة</button> <button class="btn l mini" onclick="pRepXlsx(\'' + k + '\')">⬇️ Excel</button></span>'; };
   if (pR.tab === 'eq') {
     h += '<div class="card"><div class="g2"><label class="muted" style="font-size:12px">من<input type="date" value="' + pR.from + '" onchange="pR.from=this.value;pRepLoad()"></label><label class="muted" style="font-size:12px">لـ<input type="date" value="' + pR.to + '" onchange="pR.to=this.value;pRepLoad()"></label></div>' +
       '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">' + [['الشهر ده', today().slice(0, 8) + '01'], ['من أول السنة', today().slice(0, 4) + '-01-01']].map(function (x) { return '<button class="btn l mini" onclick="pR.from=\'' + x[1] + '\';pR.to=today();pRepLoad()">' + x[0] + '</button>'; }).join('') + xb('eq') + '</div></div>';
@@ -3878,14 +3878,33 @@ function partExp(k, how) {
 function pCopyFallback(t) { var a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (x) {} a.remove(); }
 function pHasPr(c) { return ((whD && whD.prOpen) || []).some(function (x) { return x.code === c; }); }
 function pPrBtn(c) { return (S.role === 'store' || S.role === 'maint' || (whD && whD.boss)) && !pHasPr(c) ? '<br><button class="btn l mini" style="white-space:nowrap" onclick="partPr(\'' + esc(c) + '\')">🧾 طلب شراء</button>' : ''; }
-function pRepXlsx(k) {
-  var R = pR && pR.d; if (!R) return;
-  loadXLSX().then(function (X) {
-    var A, name;
+function pRepRows(k) {
+  var R = pR && pR.d, A, name; if (!R) return null;
     if (k === 'eq') { name = 'صرف المعدات ' + R.from + '_' + R.to; A = [['المعدة', 'الكود', 'الصنف', 'الكمية', 'الوحدة', 'مرات الصرف']]; R.byEq.forEach(function (g) { g.lines.forEach(function (l) { A.push([g.eq, l.code, l.name, l.qty, l.unit, l.times]); }); }); }
     else if (k === 'po') { name = 'مطلوب ومجاش'; A = [['الصنف', 'الكود', 'PO', 'PR', 'المورد', 'الوحدة', 'المطلوب', 'المستلم', 'الناقص', 'الرصيد', 'استلام 1', 'استلام 2']]; R.pos.forEach(function (x) { A.push([x.name, x.code, x.po, x.pr, x.vendor, x.unit, x.qty, x.recv, x.diff, x.bal, x.d1, x.d2]); }); }
     else if (k === 'zero') { name = 'رصيده صفر'; A = [['الصنف', 'الكود', 'الوحدة', 'حد الطلب', 'الرصيد', 'آخر صرف', 'الرف']]; R.zero.forEach(function (x) { A.push([x.name, x.code, x.unit, x.min, x.bal, x.last, x.shelf]); }); }
     else { name = 'الحد الأدنى'; A = [['الصنف', 'الكود', 'الوحدة', 'حد الطلب', 'الأقصى', 'الرصيد', 'المطلوب للأقصى', 'الرف']]; R.low.forEach(function (x) { A.push([x.name, x.code, x.unit, x.min, x.max, x.bal, x.need, x.shelf]); }); }
+  return { name: name, A: A };
+}
+// 🖨 طباعة أي تقرير: جدول A4 بالعربي + مين عمله والإمضاءات
+function pRepPrint(k) {
+  var o = pRepRows(k); if (!o) return; var R = pR.d, A = o.A, e = function (v) { return String(v === null || v === undefined ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+  var title = { eq: 'صرف قطع الغيار على المعدات', po: 'قطع غيار مطلوبة ومجتش', zero: 'قطع غيار رصيدها صفر', low: 'قطع غيار وصلت للحد الأدنى' }[k];
+  var per = k === 'eq' ? 'من ' + R.from + ' إلى ' + R.to : 'حتى ' + today(), body = '';
+  if (k === 'eq') R.byEq.forEach(function (g) { body += '<tr class="g"><td colspan="5">' + e(g.eq) + ' — ' + g.n + ' مرة صرف · ' + g.items + ' صنف</td></tr>' + g.lines.map(function (l, i) { return '<tr><td>' + (i + 1) + '</td><td>' + e(l.code) + '</td><td class="r">' + e(l.name) + '</td><td>' + e(l.qty) + ' ' + e(l.unit) + '</td><td>' + l.times + '</td></tr>'; }).join(''); });
+  else body = A.slice(1).map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (v, j) { return '<td' + (j === 0 ? ' class="r"' : '') + '>' + e(v) + '</td>'; }).join('') + '</tr>'; }).join('');
+  var head = k === 'eq' ? ['م', 'الكود', 'الصنف', 'الكمية', 'مرات'] : ['م'].concat(A[0]);
+  var html = '<!DOCTYPE html><html dir="rtl"><head><meta charset="utf-8"><title>' + e(title) + '</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,Tahoma,sans-serif;font-size:12px;color:#000}h2{margin:0;text-align:center}.sub{text-align:center;margin:4px 0 10px;color:#333}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:4px 5px;text-align:center}th{background:#dfe8f2}td.r{text-align:right}tr.g td{background:#eef3f9;font-weight:bold;text-align:right}.sig{display:flex;justify-content:space-between;margin-top:30px;font-weight:bold}.top{display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px}</style></head><body>' +
+    '<div class="top"><span>إيجي ميكس للخرسانة الجاهزة — محطة رفح · قطع الغيار</span><span>اتطبع ' + e(today()) + ' — ' + e(S.name || '') + '</span></div><h2>' + e(title) + '</h2><div class="sub">' + e(per) + ' · ' + (A.length - 1) + ' سطر</div>' +
+    '<table><thead><tr>' + head.map(function (h) { return '<th>' + e(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + (body || '<tr><td colspan="' + head.length + '">مفيش بيانات</td></tr>') + '</tbody></table>' +
+    '<div class="sig"><span>أمين المخزن: ..................</span><span>مهندس الصيانة: ..................</span><span>مدير المحطة: ..................</span></div></body></html>';
+  var fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(fr);
+  var d = fr.contentWindow.document; d.open(); d.write(html); d.close();
+  setTimeout(function () { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (x) { var w = window.open('', '_blank'); if (w) { w.document.write(html); w.document.close(); w.print(); } } setTimeout(function () { fr.remove(); }, 60000); }, 300);
+}
+function pRepXlsx(k) {
+  var o = pRepRows(k); if (!o) return; var A = o.A, name = o.name;
+  loadXLSX().then(function (X) {
     var ws = X.utils.aoa_to_sheet(A), wb = X.utils.book_new(); ws['!views'] = [{ RTL: true }]; wb.Workbook = { Views: [{ RTL: true }] }; X.utils.book_append_sheet(wb, ws, 'تقرير'); X.writeFile(wb, 'قطع غيار — ' + name + '.xlsx');
   }).catch(function () { toast('مشكلة في تحميل Excel'); });
 }
