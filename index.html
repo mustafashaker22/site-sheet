@@ -2389,7 +2389,11 @@ function whSave() {
     return whCall({ op: 'rawsave', item: { kind: f.kind, mat: f.mat, tons: f.tons, sup: f.sup, ticket: f.ticket, truck: f.truck, pol: f.pol, src: f.src, addno: f.addno, disc: f.disc, sap: f.sap, date: f.date, time: f.time, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh();
       var c = r.cnt; if (c) alert(c.first ? '📌 ' + c.mat + ': أول بداية مدة (' + c.act + ' ' + c.unit + ') — مفيش دفتري قبلها نقارن بيه' : (c.diff < -0.05 ? '🔴 ' : c.diff > 0.05 ? '🟢 ' : '✅ ') + c.mat + '\n\nالدفتري: ' + c.book + ' ' + c.unit + '\nالفعلي (الجرد): ' + c.act + ' ' + c.unit + '\n\n← ' + c.word + (Math.abs(c.diff) >= 0.05 ? ' ' + c.unit : '')); } }); }
   if (f.type === 'part') { var code = String(f.item || '').split(' — ')[0]; if (!code) return toast('اختار الصنف');
-    return whCall({ op: 'partsave', item: { kind: f.kind, code: code, qty: f.qty, eq: f.eq, recv: f.recv, sup: f.sup, note: f.note } }, '✅ اتسجل').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } }); }
+    var it0 = { kind: f.kind, code: code, qty: f.qty, eq: f.eq, recv: f.recv, sup: f.sup, note: f.note };
+    return api({ action: 'wh', code: S.code, op: 'partsave', item: it0 }).then(function (r) {
+      if (r && r.dup) { if (!confirm('⚠️ الصنف ده اتصرف قبل كده لنفس المعدة (' + f.eq + '):\n\n' + r.dup.join('\n') + '\n\nممكن يكون متكرر. تسجّله تاني؟')) return; return whCall({ op: 'partsave', item: it0, force: 1 }, '✅ اتسجل').then(function (r2) { if (r2 && r2.ok) { whF = null; renderWh(); } }); }
+      if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة')); whD = r; toast('✅ اتسجل'); whF = null; renderWh();
+    }).catch(function () { toast('⚠️ مشكلة في النت'); }); }
   if (f.type === 'item') return whCall({ op: 'itemsave', item: { code: f.code, name: f.name, unit: f.unit, min: f.min } }, '✅ اتضاف الصنف').then(function (r) { if (r && r.ok) { whF = null; renderWh(); } });
 }
 function whStmtArgs() { return { from: document.getElementById('ws_f').value, to: document.getElementById('ws_t').value, sup: document.getElementById('ws_s').value, mat: document.getElementById('ws_m').value }; }
@@ -3697,7 +3701,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v240', updShown = false;
+var APP_V = 'site-sheet-v242', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
@@ -3733,6 +3737,7 @@ function partsHtml(d) {
   h += '<div class="card" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;padding:8px">' +
     [[P.length, 'صنف'], [wb, 'ليه رصيد'], [low.length + zeroMin.length, 'تحت الحد', low.length + zeroMin.length ? '#c0392b' : ''], [d.poPend || 0, 'مطلوب ومجاش', d.poPend ? '#b9770e' : '']].map(function (x) {
       return '<div style="background:#f6f8fa;border-radius:8px;padding:6px 2px"><div style="font-size:20px;font-weight:bold' + (x[2] ? ';color:' + x[2] : '') + '">' + x[0] + '</div><div class="muted" style="font-size:12px">' + x[1] + '</div></div>'; }).join('') + '</div>';
+  var pa = d.pAudit; h += '<div class="card" style="padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px;border:2px solid ' + (pa && pa.nBad ? '#c0392b' : '#dfe6ee') + '"><span><b>🔎 مراجعة الصرف</b><br><span class="muted" style="font-size:12px">' + (pa ? (pa.nBad ? '<b style="color:#c0392b">' + pa.nBad + ' صرف محتاج مراجعة</b> (متكرر / أكتر من الرصيد / من غير معدة)' : '✅ مفيش صرف غلط') + (pa.nNeed ? ' · ' + pa.nNeed + ' محتاج طلب شراء' : '') + ' — آخر مراجعة ' + esc(pa.at) : 'المتكرر والصرف أكتر من الرصيد والصرف من غير معدة') + '</span></span><button class="btn ' + (pa && pa.nBad ? '' : 'l ') + 'mini" style="width:auto;white-space:nowrap" onclick="partAuditRun()">🔎 راجع</button></div>';
   if (!pS.q.trim()) h += partsPendHtml(d) + partsLowHtml(d, low.concat(zeroMin));   // مختصرة (5) — والبحث تحتها على طول
   h += '<div class="g2" style="padding:0 10px"><button class="btn g" onclick="whNew(\'part\',\'منصرف\')">🔧 صرف قطعة</button><button class="btn" onclick="whNew(\'part\',\'وارد\')">📦 وارد</button></div>' +
     '<div class="g2" style="padding:6px 10px 0"><button class="btn l" onclick="whNew(\'item\')">➕ صنف جديد</button>' + (d.boss ? '<button class="btn l" onclick="whNew(\'part\',\'جرد\')">📏 جرد / بداية</button>' : '<button class="btn l" onclick="whEqAdd()">➕ معدة</button>') + '</div>' +
@@ -4247,6 +4252,8 @@ function pkRender() {
     api({ action: 'wh', code: S.code, op: 'partfind', q: whF.pq }).then(function (x) { if (!x || !x.res || !whF || pkNorm(whF.pq) !== q) return; pkSrv = { q: q, res: x.res }; var r2 = document.getElementById('pPkR'); if (r2) r2.innerHTML = pkResults(whF.pq, whD || {}); }).catch(function () {});
   }, 350);
 }
+
+function partAuditRun() { toast('⏳ بيراجع الصرف…'); api({ action: 'wh', code: S.code, op: 'partaudit' }).then(function (r) { if (!r || r.ok === false) return toast('❌ ' + ((r && r.error) || '')); whD = r; pAud = r.audit || null; renderWh(); window.scrollTo(0, 0); }).catch(function () { toast('مشكلة في النت'); }); }
 </script>
 </body>
 </html>
