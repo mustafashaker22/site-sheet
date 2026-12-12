@@ -2332,7 +2332,7 @@ function whForm() {
     }
     h += '<div class="g2" style="margin-top:6px">' + inp('date', 'التاريخ', 'type="date"') + inp('time', 'الساعة', 'type="time"') + '</div><div style="margin-top:6px">' + inp('note', 'ملاحظات') + '</div>';
   } else if (f.type === 'part') {
-    var items = (d.items || []).map(function (x) { return x.code + ' — ' + x.name; });
+    var items = (d.items || []).map(function (x) { return x.code + ' — ' + x.name; }); if (f.item && items.indexOf(f.item) < 0) items.unshift(f.item);
     h += '<h3 style="margin-top:0">' + (f.kind === 'منصرف' ? '🔧 صرف قطعة غيار' : f.kind === 'وارد' ? '📦 وارد قطع غيار' : '📏 جرد / بداية مدة قطع غيار') + '</h3>' +
       (f.kind === 'جرد' || f.kind === 'بداية' ? '<div class="g2">' + sel('kind', 'النوع', ['جرد', 'بداية']) + '<div></div></div>' : '') +
       '<div style="margin-top:6px">' + sel('item', 'الصنف', items) + '</div><div class="g2" style="margin-top:6px">' + inp('qty', f.kind === 'منصرف' || f.kind === 'وارد' ? 'الكمية' : 'الرصيد الفعلي', 'type="number" inputmode="decimal"') + '<div></div></div>';
@@ -3638,7 +3638,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v212', updShown = false;
+var APP_V = 'site-sheet-v213', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
@@ -3673,20 +3673,26 @@ function partsHtml(d) {
   h += '<div class="card" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;padding:8px">' +
     [[P.length, 'صنف'], [wb, 'ليه رصيد'], [low.length + zeroMin.length, 'تحت الحد', low.length + zeroMin.length ? '#c0392b' : ''], [d.poPend || 0, 'مطلوب ومجاش', d.poPend ? '#b9770e' : '']].map(function (x) {
       return '<div style="background:#f6f8fa;border-radius:8px;padding:6px 2px"><div style="font-size:20px;font-weight:bold' + (x[2] ? ';color:' + x[2] : '') + '">' + x[0] + '</div><div class="muted" style="font-size:12px">' + x[1] + '</div></div>'; }).join('') + '</div>';
-  h += partsPendHtml(d) + partsLowHtml(d, low.concat(zeroMin));
+  if (!pS.q.trim()) h += partsPendHtml(d) + partsLowHtml(d, low.concat(zeroMin));   // وإنت بتدوّر بنخفي الكروت دي عشان النتايج تبان فوق
   h += '<div class="g2" style="padding:0 10px"><button class="btn g" onclick="whNew(\'part\',\'منصرف\')">🔧 صرف قطعة</button><button class="btn" onclick="whNew(\'part\',\'وارد\')">📦 وارد</button></div>' +
     '<div class="g2" style="padding:6px 10px 0"><button class="btn l" onclick="whNew(\'item\')">➕ صنف جديد</button>' + (d.boss ? '<button class="btn l" onclick="whNew(\'part\',\'جرد\')">📏 جرد / بداية</button>' : '<button class="btn l" onclick="whEqAdd()">➕ معدة</button>') + '</div>' +
     '<div class="g2" style="padding:6px 10px 0"><button class="btn" style="background:#1f4e78" onclick="pRepOpen()">📊 تقارير قطع الغيار</button>' +
     (d.boss || S.mgr ? '<button class="btn l" onclick="partImpPick()">📥 استيراد شيت قطع الغيار</button>' : '<span></span>') + '</div>';
-  var q = pS.q.trim().toLowerCase(), L = P.filter(function (x) { return q ? (x.name.toLowerCase().indexOf(q) >= 0 || String(x.code).indexOf(q) >= 0 || String(x.shelf || '').toLowerCase() === q) : pS.all || x.bal > 0; });
+  var q = pS.q.trim().toLowerCase();
+  if (q.length >= 2 && pS.res && pS.rq === q) return h + pFindHtml(d) + '</div>' + partsTail(d);
+  var L = P.filter(function (x) { return q ? (x.name.toLowerCase().indexOf(q) >= 0 || String(x.code).indexOf(q) >= 0 || String(x.shelf || '').toLowerCase() === q) : pS.all || x.bal > 0; });
   h += '<div class="card" style="padding:0"><div style="padding:8px 12px"><b>📦 الرصيد</b> <span class="muted" style="font-size:12px">(' + (q ? L.length + ' نتيجة' : pS.all ? 'كل الأصناف' : 'اللي ليها رصيد بس') + ')</span>' +
-    '<input id="pQ" placeholder="🔍 دوّر على قطعة بالاسم أو الكود أو الرف — ودوس عليها تشوف تفاصيلها" value="' + esc(pS.q) + '" oninput="pS.q=this.value;partsRe()" style="margin-top:6px">' +
+    '<input id="pQ" placeholder="🔍 دوّر على قطعة بالاسم أو الكود أو الرف — في رفح والتجمع وزايد" value="' + esc(pS.q) + '" oninput="pS.q=this.value;pFind()" style="margin-top:6px">' +
     (q ? '' : '<label class="muted" style="font-size:13px"><input type="checkbox"' + (pS.all ? ' checked' : '') + ' onchange="pS.all=this.checked?1:0;partsRe()"> اعرض الأصناف اللي رصيدها صفر كمان</label>') + '</div>' +
     (L.length ? L.slice(0, 120).map(function (x) {
       var bad = x.min > 0 && x.bal <= x.min;
       return '<div style="padding:6px 12px;border-top:1px solid #eee;display:flex;justify-content:space-between;gap:6px;cursor:pointer' + (bad ? ';background:#fdf2f2' : '') + '" onclick="pItem(\'' + esc(x.code) + '\')"><span><b>' + esc(x.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(x.code) + (x.shelf ? ' · رف ' + esc(x.shelf) : '') + (x.min ? ' · حد الطلب ' + x.min : '') + '</span></span>' +
         '<b style="white-space:nowrap;color:' + (x.bal <= 0 ? '#c0392b' : bad ? '#c0392b' : '#1f4e78') + '">' + whNum(x.bal) + ' ' + esc(x.unit) + '</b></div>';
     }).join('') + (L.length > 120 ? '<p class="muted center" style="font-size:12px">ظاهر أول 120 — دوّر عشان تلاقي الباقي</p>' : '') : '<p class="muted" style="padding:0 12px 10px">' + (P.length ? 'مفيش نتايج' : 'استورد شيت قطع الغيار أو ضيف الأصناف من «➕ صنف جديد»') + '</p>') + '</div>';
+  return h + partsTail(d);
+}
+function partsTail(d) {
+  var h = '';
   var nm = {}; (d.items || []).forEach(function (x) { nm[x.code] = x.name; });
   h += whMovesHtml((d.pMoves || []).map(function (m) { return { id: m.id, t: (m.pending ? '⏳ ' : '') + (m.kind === 'منصرف' ? '🔧 ' : m.kind === 'وارد' ? '📦 ' : '📏 ') + m.kind + ' ' + (nm[m.code] || m.code) + ' × ' + m.qty + (m.eq ? ' → ' + m.eq : '') + (m.sup ? ' · ' + m.sup : ''), sub: m.date + ' ' + m.time + ' · سجّل ' + m.by + (m.recv ? ' · استلم ' + m.recv : '') + (/^موافق/.test(m.st || '') ? ' · ✅ ' + m.st.replace(/^موافق: /, 'وافق ').split(' ').slice(0, 3).join(' ') : m.pending ? ' · مستني موافقة الصيانة' : /^مرفوض/.test(m.st || '') ? ' · ✕ ' + m.st : '') + (m.note ? ' · ' + m.note : ''), c: m.cancelled, by: m.by, date: m.date, op: 'partcancel' }; }));
   if (S.role === 'maint' || d.boss) { var c = d.pCfg || { every: 1, hour: 9 };
@@ -3733,6 +3739,7 @@ function partItemHtml(d) {
     '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;text-align:center">' +
     [['الرصيد', f(x.bal) + ' ' + esc(x.unit), x.bal <= 0 || bad ? '#c0392b' : '#1f4e78'], ['حد الطلب', x.min || '—'], ['الحد الأقصى', x.max || '—'], ['وارد', f(x.inQ)], ['منصرف', f(x.outQ)], ['آخر صرف', x.last ? x.last.slice(5).split('-').reverse().join('/') : '—']].map(function (y) {
       return '<div style="background:#f6f8fa;border-radius:8px;padding:6px 2px"><div class="muted" style="font-size:12px">' + y[0] + '</div><b' + (y[2] ? ' style="color:' + y[2] + '"' : '') + '>' + y[1] + '</b></div>'; }).join('') + '</div>' +
+    ((x.tg || x.zy || x.bal <= 0) ? '<div style="margin-top:8px;padding:6px 10px;border-radius:8px;background:' + (x.bal <= 0 && (x.tg || x.zy) ? '#eef6ee' : '#f6f8fa') + '">📍 المحطات التانية: التجمع <b>' + whNum(x.tg || 0) + '</b> · زايد <b>' + whNum(x.zy || 0) + '</b> ' + esc(x.unit) + (x.bal <= 0 && (x.tg || x.zy) ? '<br><span style="font-size:12px">مش موجودة في رفح — ممكن تتطلب تحويل من ' + (x.tg >= x.zy ? 'التجمع' : 'زايد') + '</span>' : '') + '<div class="muted" style="font-size:11px">رصيد المحطات التانية من آخر شيت اتستورد</div></div>' : '') +
     (bad ? '<div class="alert r" style="margin-top:8px">⚠️ وصل للحد الأدنى' + (pHasPr(x.code) ? ' — عليه طلب شراء' : '') + '</div>' : '') +
     '<div class="g2" style="gap:6px;margin-top:8px"><button class="btn g" onclick="pI=null;whNew(\'part\',\'منصرف\');whF.item=\'' + esc(x.code) + ' — ' + esc(x.name).replace(/'/g, '') + '\';renderWh()">🔧 صرف</button><button class="btn" onclick="pI=null;whNew(\'part\',\'وارد\');whF.item=\'' + esc(x.code) + ' — ' + esc(x.name).replace(/'/g, '') + '\';renderWh()">📦 وارد</button></div>' + pPrBtn(x.code).replace('<br>', '') + '</div>';
   var open = R.pos.filter(function (p) { return p.diff > 0; });
@@ -3743,6 +3750,24 @@ function partItemHtml(d) {
     return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px' + (m.cancelled ? ';opacity:.5;text-decoration:line-through' : '') + '"><div style="display:flex;justify-content:space-between"><span>' + (m.pending ? '⏳ ' : '') + (m.kind === 'منصرف' ? '🔧 صرف' : m.kind === 'وارد' ? '📦 وارد' : '📏 ' + esc(m.kind)) + (m.eq ? ' → ' + esc(m.eq) : '') + (m.sup ? ' · ' + esc(m.sup) : '') + '</span><b style="color:' + (m.kind === 'منصرف' ? '#c0392b' : '#1e7d32') + '">' + (m.kind === 'منصرف' ? '−' : m.kind === 'وارد' ? '+' : '=') + f(m.qty) + '</b></div>' +
       '<div class="muted" style="font-size:12px">' + esc(m.date) + ' · ' + esc(m.by) + (m.recv ? ' · استلم ' + esc(m.recv) : '') + (m.note ? ' · ' + esc(m.note) : '') + '</div></div>'; }).join('') + '</div>';
   return h;
+}
+var pFindT = null;
+function pFind() {
+  var q = pS.q.trim().toLowerCase(); clearTimeout(pFindT);
+  if (q.length < 2 || !navigator.onLine) { pS.res = null; return partsRe(); }
+  pFindT = setTimeout(function () {
+    api({ action: 'wh', code: S.code, op: 'partfind', q: q }).then(function (r) { if (!r || r.ok === false || pS.q.trim().toLowerCase() !== q) return; pS.res = r; pS.rq = q; partsRe(); }).catch(function () {});
+  }, 350);
+  partsRe();
+}
+function pFindHtml(d) {
+  var R = pS.res, L = R.res || [];
+  return '<div style="padding:0 12px 6px" class="muted">' + (R.n ? R.n + ' نتيجة في الكتالوج' + (R.n > L.length ? ' (ظاهر أول ' + L.length + ')' : '') : 'مفيش قطعة بالاسم ده في أي محطة') + '</div>' + L.map(function (x) {
+    var oth = (x.tg ? 'التجمع <b>' + whNum(x.tg) + '</b>' : '') + (x.tg && x.zy ? ' · ' : '') + (x.zy ? 'زايد <b>' + whNum(x.zy) + '</b>' : '');
+    return '<div style="padding:6px 12px;border-top:1px solid #eee;cursor:pointer' + (x.bal > 0 ? '' : ';background:#fafafa') + '" onclick="pItem(\'' + esc(x.code) + '\')"><div style="display:flex;justify-content:space-between;gap:6px"><span><b>' + esc(x.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(x.code) + (x.shelf ? ' · رف ' + esc(x.shelf) : '') + '</span></span>' +
+      '<span style="text-align:left;white-space:nowrap">رفح <b style="color:' + (x.bal > 0 ? '#1f4e78' : '#c0392b') + '">' + whNum(x.bal) + '</b> ' + esc(x.unit) + '</span></div>' +
+      (x.bal <= 0 ? '<div style="font-size:12px;margin-top:2px">' + (oth ? '📍 موجودة في: ' + oth : '<span class="muted">مش موجودة في أي محطة</span>') + '</div>' : oth ? '<div class="muted" style="font-size:12px">وكمان: ' + oth + '</div>' : '') + '</div>';
+  }).join('');
 }
 function partsRe() { var a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; renderWh(); if (id) { var e = document.getElementById(id); if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch (x) {} } } }
 
@@ -3769,8 +3794,10 @@ function partImpRead(f) {
     // Balance
     var hb = pHdr(B, ['الكود', 'الصنف', 'الوحدة']); if (hb < 0) return alert('مالقيتش عناوين شيت Balance');
     var bh = B[hb], cC = pCol(bh, 'الكود'), cN = pCol(bh, 'الصنف'), cU = pCol(bh, 'الوحدة'), cR = pCol(bh, 'الرصيد المتبقي'), cSh = pCol(bh, 'الرف'), cLoc = pCol(bh, 'Storage'), cMin = pCol(bh, 'الحد الادنى'), cMax = pCol(bh, 'الحد الاقصى');
+    var stCol = function (re, def) { for (var i = 0; i <= hb; i++) for (var j = 0; j < B[i].length; j++) if (re.test(String(B[i][j]))) return j; return def; };
+    var cRf = stCol(/رصيد رفح/, cR), cTg = stCol(/رصيد التجمع/, cR >= 0 ? cR + 1 : -1), cZy = stCol(/رصيد زايد/, cR >= 0 ? cR + 2 : -1); cR = cRf;
     var bal = {}, items = {};
-    B.slice(hb + 1).forEach(function (r) { var c = pCode(r[cC]); if (!c || !String(r[cN]).trim()) return; items[c] = { code: c, name: String(r[cN]).trim(), unit: String(r[cU] || '').trim() || 'قطعة', min: cMin >= 0 ? pNum(r[cMin]) : 0, max: cMax >= 0 ? pNum(r[cMax]) : 0, shelf: cSh >= 0 ? String(r[cSh] || '').trim() : '', loc: cLoc >= 0 ? pCode(r[cLoc]) : '' }; bal[c] = cR >= 0 ? pNum(r[cR]) : 0; });
+    B.slice(hb + 1).forEach(function (r) { var c = pCode(r[cC]); if (!c || !String(r[cN]).trim()) return; items[c] = { code: c, name: String(r[cN]).trim(), unit: String(r[cU] || '').trim() || 'قطعة', min: cMin >= 0 ? pNum(r[cMin]) : 0, max: cMax >= 0 ? pNum(r[cMax]) : 0, shelf: cSh >= 0 ? String(r[cSh] || '').trim() : '', loc: cLoc >= 0 ? pCode(r[cLoc]) : '', tg: cTg >= 0 ? pNum(r[cTg]) : 0, zy: cZy >= 0 ? pNum(r[cZy]) : 0 }; bal[c] = cR >= 0 ? pNum(r[cR]) : 0; });
     // Movement
     var hm = pHdr(M, ['الحركة', 'كود']); if (hm < 0) return alert('مالقيتش عناوين شيت Movement');
     var mh = M[hm], mD = pCol(mh, 'التاريخ'), mK = pCol(mh, 'الحركة'), mC = pCol(mh, 'كود'), mN = pCol(mh, 'الصنف'), mU = pCol(mh, 'الوحدة'), mIn = pCol(mh, 'اضافة'), mOut = pCol(mh, 'صرف'), mE = pCol(mh, 'المعدة'), mDoc = pCol(mh, 'رقم الاذن'), mOrd = pCol(mh, 'order'), mNote = pCol(mh, 'ملاحظات'), mSup = pCol(mh, 'المورد');
@@ -3787,7 +3814,7 @@ function partImpRead(f) {
       calc[c] = (calc[c] || 0) + (isOut ? -q : q);
     });
     // اللي يخص رفح بس: الأصناف اللي ليها حركة أو رصيد أو حد طلب
-    var keep = Object.keys(items).filter(function (c) { return calc[c] !== undefined || bal[c] || items[c].min > 0; });
+    var keep = Object.keys(items);   // الكتالوج كله (عشان قطع المعدات اللي جاية من زايد أو التجمع تبان في البحث برصيد كل محطة)
     // PO (رفح بس)
     var pos = [];
     if (PO) { var hp = pHdr(PO, ['Item', 'PO']); if (hp >= 0) { var ph = PO[hp], pI = pCol(ph, 'Item'), pC = pCol(ph, 'Sap'), pPl = pCol(ph, 'Plant'), pP = pCol(ph, 'PO'), pPr = pCol(ph, 'PR'), pV = pCol(ph, 'Vendor'), pU = pCol(ph, 'Unit'), pQ = pCol(ph, 'QTY'), pRc = pCol(ph, 'Received'), pDf = pCol(ph, 'Diff'), pD1 = pCol(ph, 'Received Date'), pD2 = pD1 >= 0 ? pCol(ph, 'Received Date', pD1 + 1) : -1;
@@ -3795,11 +3822,11 @@ function partImpRead(f) {
         pos.push({ s: r[0], name: String(r[pI]).trim(), code: c, po: pCode(r[pP]), pr: pCode(r[pPr]), vendor: String(r[pV] || ''), unit: String(r[pU] || ''), qty: pNum(r[pQ]), recv: pNum(r[pRc]), diff: pDf >= 0 ? pNum(r[pDf]) : pNum(r[pQ]) - pNum(r[pRc]), d1: pDate(r[pD1]), d2: pD2 >= 0 ? pDate(r[pD2]) : '' }); }); } }
     var mism = keep.filter(function (c) { return Math.abs((calc[c] || 0) - (bal[c] || 0)) > 0.01; });
     var last = moves.reduce(function (a, m) { return m.date > a ? m.date : a; }, '');
-    if (!confirm('📥 شيت قطع الغيار — رفح\n\n• ' + keep.length + ' صنف\n• ' + moves.length + ' حركة (آخرها ' + last + ')\n• ' + pos.length + ' سطر أوامر شراء لرفح\n• ' + keep.filter(function (c) { return (calc[c] || 0) > 0; }).length + ' صنف ليه رصيد' +
+    if (!confirm('📥 شيت قطع الغيار — رفح\n\n• ' + keep.length + ' صنف في الكتالوج (منهم ' + keep.filter(function (c) { return calc[c] !== undefined || bal[c]; }).length + ' ليهم حركة أو رصيد في رفح)\n• ' + moves.length + ' حركة (آخرها ' + last + ')\n• ' + pos.length + ' سطر أوامر شراء لرفح\n• ' + keep.filter(function (c) { return (calc[c] || 0) > 0; }).length + ' صنف ليه رصيد' +
       (mism.length ? '\n\n⚠️ ' + mism.length + ' صنف رصيده من الحركات مختلف عن شيت Balance (هيتحسب من الحركات): ' + mism.slice(0, 3).map(function (c) { return items[c].name; }).join('، ') : '') +
       '\n\nالاستيراد بيمسح الحركات المستوردة قبل كده ويكتبها من جديد. الحركات اللي اتسجلت من البرنامج مش هتتلمس.\nتكمل؟')) return;
     partImpRun.eqmap = eqmap;
-    partImpRun(keep.map(function (c) { return items[c]; }), moves, pos, keep.length + ' صنف · ' + moves.length + ' حركة · ' + pos.length + ' أمر شراء · آخر حركة ' + last);
+    partImpRun(keep.map(function (c) { return items[c]; }), moves, pos, keep.length + ' صنف في الكتالوج · ' + moves.length + ' حركة · ' + pos.length + ' أمر شراء · آخر حركة ' + last);
   }).catch(function (e) { alert('⚠️ مشكلة في قراية الملف: ' + (e && e.message || e)); });
 }
 function partImpRun(items, moves, pos, summary) {
