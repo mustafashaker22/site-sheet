@@ -2358,7 +2358,7 @@ function whForm() {
     var items = (d.items || []).map(function (x) { return x.code + ' — ' + x.name; }); if (f.item && items.indexOf(f.item) < 0) items.unshift(f.item);
     h += '<h3 style="margin-top:0">' + (f.kind === 'منصرف' ? '🔧 صرف قطعة غيار' : f.kind === 'وارد' ? '📦 وارد قطع غيار' : '📏 جرد / بداية مدة قطع غيار') + '</h3>' +
       (f.kind === 'جرد' || f.kind === 'بداية' ? '<div class="g2">' + sel('kind', 'النوع', ['جرد', 'بداية']) + '<div></div></div>' : '') +
-      '<div style="margin-top:6px">' + sel('item', 'الصنف', items) + '</div><div class="g2" style="margin-top:6px">' + inp('qty', f.kind === 'منصرف' || f.kind === 'وارد' ? 'الكمية' : 'الرصيد الفعلي', 'type="number" inputmode="decimal"') + '<div></div></div>';
+      '<div style="margin-top:6px">' + partPickHtml(f, d) + '</div><div class="g2" style="margin-top:6px">' + inp('qty', f.kind === 'منصرف' || f.kind === 'وارد' ? 'الكمية' : 'الرصيد الفعلي', 'type="number" inputmode="decimal"') + '<div></div></div>';
     if (f.kind === 'منصرف') h += '<div class="g2" style="margin-top:6px">' + sel('eq', 'اتصرفت على', d.equip || []) + inp('recv', 'المستلم') + '</div>';
     if (f.kind === 'وارد') h += '<div style="margin-top:6px">' + inp('sup', 'المورد') + '</div>';
     h += '<div style="margin-top:6px">' + inp('note', 'ملاحظات') + '</div>';
@@ -3697,7 +3697,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v237', updShown = false;
+var APP_V = 'site-sheet-v240', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
@@ -3733,7 +3733,7 @@ function partsHtml(d) {
   h += '<div class="card" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;padding:8px">' +
     [[P.length, 'صنف'], [wb, 'ليه رصيد'], [low.length + zeroMin.length, 'تحت الحد', low.length + zeroMin.length ? '#c0392b' : ''], [d.poPend || 0, 'مطلوب ومجاش', d.poPend ? '#b9770e' : '']].map(function (x) {
       return '<div style="background:#f6f8fa;border-radius:8px;padding:6px 2px"><div style="font-size:20px;font-weight:bold' + (x[2] ? ';color:' + x[2] : '') + '">' + x[0] + '</div><div class="muted" style="font-size:12px">' + x[1] + '</div></div>'; }).join('') + '</div>';
-  if (!pS.q.trim()) h += partsPendHtml(d) + partsLowHtml(d, low.concat(zeroMin));   // وإنت بتدوّر بنخفي الكروت دي عشان النتايج تبان فوق
+  if (!pS.q.trim()) h += partsPendHtml(d) + partsLowHtml(d, low.concat(zeroMin));   // مختصرة (5) — والبحث تحتها على طول
   h += '<div class="g2" style="padding:0 10px"><button class="btn g" onclick="whNew(\'part\',\'منصرف\')">🔧 صرف قطعة</button><button class="btn" onclick="whNew(\'part\',\'وارد\')">📦 وارد</button></div>' +
     '<div class="g2" style="padding:6px 10px 0"><button class="btn l" onclick="whNew(\'item\')">➕ صنف جديد</button>' + (d.boss ? '<button class="btn l" onclick="whNew(\'part\',\'جرد\')">📏 جرد / بداية</button>' : '<button class="btn l" onclick="whEqAdd()">➕ معدة</button>') + '</div>' +
     '<div class="g2" style="padding:6px 10px 0"><button class="btn" style="background:#1f4e78" onclick="pRepOpen()">📊 تقارير قطع الغيار</button></div>' +
@@ -3778,13 +3778,14 @@ function partsPendHtml(d) {
 }
 function partOk(id, ok) { var why = ''; if (!ok) { why = prompt('سبب الرفض:'); if (why === null) return; } whCall({ op: 'partok', id: id, ok: ok ? 1 : 0, why: why }, ok ? '✅ اتوافق' : '✕ اترفض'); }
 /* ⚠️ اللي وصل للحد الأدنى — مع زرار «اتعمل طلب شراء» */
+var pLowAll = false;
 function partsLowHtml(d, L) {
   if (!L.length) return ''; var pr = {}; (d.prOpen || []).forEach(function (x) { (pr[x.code] = pr[x.code] || []).push(x); }); var can = S.role === 'store' || S.role === 'maint' || d.boss;
   var noPr = L.filter(function (x) { return !pr[x.code]; }), withPr = L.filter(function (x) { return pr[x.code]; });
   return '<div class="card" style="border:2px solid #c0392b"><b style="color:#c0392b">⚠️ وصلت للحد الأدنى (' + L.length + ')</b>' + (withPr.length ? ' <span class="muted" style="font-size:12px">منهم ' + withPr.length + ' عليهم طلب شراء</span>' : '') +
-    noPr.concat(withPr).slice(0, 25).map(function (x) { var p = pr[x.code];
+    noPr.concat(withPr).slice(0, pLowAll ? 200 : 5).map(function (x) { var p = pr[x.code];
       return '<div style="border-top:1px solid #eee;padding:5px 0;display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="font-size:14px"><b>' + esc(x.name) + '</b><br><span class="muted" style="font-size:12px">فاضل <b style="color:#c0392b">' + whNum(x.bal) + '</b> ' + esc(x.unit) + ' · حد الطلب ' + x.min + (p ? ' · 🧾 ' + p.map(function (y) { return (y.pr ? 'PR ' + y.pr : 'PO ' + y.po) + ' ناقص ' + y.diff; }).join('، ') : '') + '</span></span>' +
-        (can && !p ? '<button class="btn l mini" style="white-space:nowrap" onclick="partPr(\'' + esc(x.code) + '\')">🧾 اتعمل طلب شراء</button>' : '') + '</div>'; }).join('') + (L.length > 25 ? '<div class="muted" style="font-size:12px">… الباقي في 📊 التقارير</div>' : '') + '</div>';
+        (can && !p ? '<button class="btn l mini" style="white-space:nowrap" onclick="partPr(\'' + esc(x.code) + '\')">🧾 اتعمل طلب شراء</button>' : '') + '</div>'; }).join('') + (L.length > 5 ? '<button class="btn l mini" style="margin-top:6px" onclick="pLowAll=!pLowAll;renderWh()">' + (pLowAll ? '▲ اختصر' : '▼ اعرض الكل (' + L.length + ')') + '</button>' : '') + '</div>';
 }
 function partPr(code) {
   var it = ((whD && whD.parts) || []).filter(function (x) { return x.code === code; })[0] || {}, sug = it.max > it.bal ? Math.round((it.max - it.bal) * 100) / 100 : '';
@@ -4216,6 +4217,35 @@ function oilBoxHtml(L) {
   var rest = L.filter(function (o) { return D.indexOf(o) < 0; });
   if (rest.length) h += '<details style="margin-top:6px"><summary class="muted" style="font-size:13px">باقي المعدات (' + rest.length + ')</summary>' + rest.map(function (o) { return '<div style="font-size:13px;padding:3px 0;border-top:1px solid #f2f2f2;display:flex;justify-content:space-between"><span>' + esc(o.eq) + '</span><span class="muted">' + (o.stale ? 'مفيش صرف سولار من ' + esc(String(o.curD || '').slice(5).split('-').reverse().join('/')) : o.since === null ? 'مفيش عداد' : o.since + '/' + o.avg + ' س') + '</span></div>'; }).join('') + '</details>';
   return h + '</div>';
+}
+
+/* ---------- 🔍 اختيار الصنف بالبحث (بدل القايمة الطويلة) ---------- */
+function pkNorm(v) { return String(v || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); }).replace(/\s+/g, ' ').trim(); }
+function pkList(d) { var P = (d.parts && d.parts.length ? d.parts : d.items) || []; return P; }
+function partPickHtml(f, d) {
+  var P = pkList(d);
+  if (f.item) { var code = String(f.item).split(' — ')[0], it = P.filter(function (x) { return String(x.code) === code; })[0] || { name: String(f.item).split(' — ')[1] || code, code: code };
+    return '<label>الصنف</label><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px;border:2px solid #1e7d32;border-radius:8px;background:#f2fbf4"><div><b>' + esc(it.name) + '</b><div class="muted" style="font-size:12px">' + esc(it.code) + (it.bal !== undefined ? ' · الرصيد <b>' + whNum(it.bal) + ' ' + esc(it.unit || '') + '</b>' : '') + (it.shelf ? ' · رف ' + esc(it.shelf) : '') + '</div></div><button class="btn l mini" style="width:auto" onclick="whF.item=\'\';renderWh();setTimeout(function(){var i=document.getElementById(\'pPk\');if(i)i.focus();},50)">تغيير</button></div>'; }
+  return '<label>الصنف</label><input id="pPk" autocomplete="off" placeholder="🔍 اكتب اسم القطعة أو الكود أو الرف" value="' + esc(f.pq || '') + '" oninput="whF.pq=this.value;pkRender()"><div id="pPkR">' + pkResults(f.pq, d) + '</div>';
+}
+function pkResults(q, d) {
+  q = pkNorm(q); if (q.length < 2) return '<div class="muted" style="font-size:12px;padding:4px">اكتب حرفين على الأقل…</div>';
+  var words = q.split(' '), P = pkList(d), out = [], seen = {};
+  if (pkSrv.q === q && pkSrv.res) pkSrv.res.forEach(function (x) { if (out.length < 25 && !seen[x.code]) { seen[x.code] = 1; out.push(x); } });
+  for (var i = 0; i < P.length && out.length < 25; i++) { var x = P[i], t = pkNorm(x.name + ' ' + x.code + ' ' + (x.shelf || '') + ' ' + (x.cat || '')); if (!seen[x.code] && words.every(function (w) { return t.indexOf(w) >= 0; })) { seen[x.code] = 1; out.push(x); } }
+  out.sort(function (a, b) { return (b.bal > 0) - (a.bal > 0); });
+  if (!out.length) return '<div class="muted" style="font-size:13px;padding:6px">' + (pkSrv.q === q ? 'مفيش صنف بالاسم ده — جرّب كلمة تانية أو الكود' : '⏳ بيدوّر في الكتالوج كله…') + '</div>';
+  return '<div style="border:1px solid #ddd;border-radius:8px;margin-top:4px;max-height:320px;overflow:auto">' + out.map(function (x) {
+    return '<div style="padding:7px 8px;border-bottom:1px solid #eee;cursor:pointer" data-v="' + esc(x.code + ' — ' + x.name) + '" onclick="whF.item=this.dataset.v;whF.pq=\'\';renderWh()"><b>' + esc(x.name) + '</b><div class="muted" style="font-size:12px">' + esc(x.code) + (x.cat ? ' · ' + esc(x.cat) : '') + (x.shelf ? ' · رف ' + esc(x.shelf) : '') + (x.bal !== undefined ? ' · الرصيد <b style="color:' + (x.bal > 0 ? '#1e7d32' : '#c0392b') + '">' + whNum(x.bal) + ' ' + esc(x.unit || '') + '</b>' : '') + '</div></div>'; }).join('') + '</div>';
+}
+var pkT = null, pkSrv = { q: '', res: null };
+function pkRender() {
+  var r = document.getElementById('pPkR'); if (!r) return; var q = pkNorm(whF && whF.pq);
+  r.innerHTML = pkResults(whF && whF.pq, whD || {});
+  clearTimeout(pkT); if (q.length < 2) return;
+  pkT = setTimeout(function () {   // 🔎 الكتالوج كله من السيرفر (فيه الأصناف اللي رصيدها صفر)
+    api({ action: 'wh', code: S.code, op: 'partfind', q: whF.pq }).then(function (x) { if (!x || !x.res || !whF || pkNorm(whF.pq) !== q) return; pkSrv = { q: q, res: x.res }; var r2 = document.getElementById('pPkR'); if (r2) r2.innerHTML = pkResults(whF.pq, whD || {}); }).catch(function () {});
+  }, 350);
 }
 </script>
 </body>
