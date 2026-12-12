@@ -3694,7 +3694,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v232', updShown = false;
+var APP_V = 'site-sheet-v233', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
@@ -4091,10 +4091,11 @@ function audPrint() {
 
 /* ---------- ⛽ السولار: اختيار المعدة + التصدير + بيانات الشيت ---------- */
 function dslPick(e) { e = String(e || '').trim(); whF.tid = e; var ls = whD && whD.dsl && whD.dsl.last && whD.dsl.last[e]; if (ls && ls.driver && !whF.sup) whF.sup = ls.driver; renderWh(); }
-function dslExp(how) {
-  var t = today(), f = prompt('من تاريخ:', t), to; if (!f) return; to = prompt('لحد تاريخ:', t); if (!to) return;
-  api({ action: 'wh', code: S.code, op: 'rawdslexp', from: f.trim(), to: to.trim() }).then(function (r) {
-    if (!r || r.ok === false) return toast('❌ ' + ((r && r.error) || '')); if (!r.rows.length) return toast('مفيش صرف ولا توريد سولار في الفترة دي');
+function dslExp(how, f, to, all) {
+  var t = today(); if (!f) { f = prompt('من تاريخ:', t); if (!f) return; to = prompt('لحد تاريخ:', t); if (!to) return; }
+  api({ action: 'wh', code: S.code, op: 'rawdslexp', from: String(f).trim(), to: String(to).trim(), all: all ? 1 : '' }).then(function (r) {
+    if (!r || r.ok === false) return toast('❌ ' + ((r && r.error) || ''));
+    if (!r.rows.length) { if (!all && confirm('مفيش صرف ولا توريد سولار اتسجل من البرنامج في الفترة دي.\n\n(الحركات اللي اتستوردت من شيت السولار مبتتصدّرش عشان هي أصلاً في الشيت.)\n\nتصدّر كل الحركات بما فيها المستوردة؟')) dslExp(how, f, to, 1); else if (all) toast('مفيش حركات سولار في الفترة دي'); return; }
     var warn = r.noSap && r.noSap.length ? '\n\n⚠️ معدات ملهاش كود ساب: ' + r.noSap.join('، ') + ' — استورد «بيانات شيت السولار» أو صحّح اسم المعدة' : '';
     if (how === 'copy') {
       var rows = r.rows.map(function (row) { var x = row.slice(); x[0] = '=INDIRECT("R[-1]C",FALSE)+1'; x[10] = '=INDIRECT("R[-1]C",FALSE)+INDIRECT("RC[-1]",FALSE)-INDIRECT("RC[-2]",FALSE)'; return x; });
