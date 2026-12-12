@@ -632,7 +632,7 @@ function pickHead(k, v) {
 function pickSup(k, v) {
   supForm[k] = v;
   // العميل اتغير: الخلطة تبقى اللي العميل ده بياخدها، مش اللي فاضلة من العربية اللي قبلها
-  if ((k === 'client' || k === 'site') && view !== 'rep') { var um = usualMix(supForm.client, supForm.site, supForm.id); if (um) supForm.grade = um; if (!supForm.siloTouched && siloFor(supForm.grade)) supForm.silo = siloFor(supForm.grade); }
+  if ((k === 'client' || k === 'site') && view !== 'rep') { var um = usualMix(supForm.client, supForm.site, supForm.id); if (um) supForm.grade = um; if (!supForm.siloTouched && siloFor(supForm.grade, supForm.plant)) supForm.silo = siloFor(supForm.grade); }
   if (k === 'client' && supForm.grade) admAuto(supForm, true);
   var mm = (S.modeMem || {})[supForm.client + '|' + (supForm.site || '')]; if (mm && (k === 'client' || k === 'site')) { supForm.notech = mm.notech; supForm.method = mm.method; supForm.pump = mm.pump; if (mm.notech) supForm.site_tech = ''; }
   
@@ -1492,8 +1492,13 @@ function siloParts(v) {
 function siloMain(v) { var p = siloParts(v).slice().sort(function (a, b) { return b.pct - a.pct; }); return p.length ? p[0].silo : ''; }
 function siloTxt(v) { var p = siloParts(v); return p.length > 1 ? p.map(function (x) { return x.silo + ' (' + x.pct + '%)'; }).join(' + ') : String(v || ''); }
 /** السايلو اللي الخلطة دي بتتعبّى منه: لو ليها سايلو تاني (توزيع حسب الجهد) وإلا الأساسي */
-function siloFor(mix) { var c = S.curSilo || {}, m = c.map || {}; return String(m[String(mix || '').trim()] || c.s || ''); }
-function siloMapTxt() { var c = S.curSilo || {}, m = c.map || {}, k = Object.keys(m); return k.length ? k.map(function (x) { var mm = mixBy(x); return 'سايلو ' + m[x] + ' (' + (mm ? mm.grade + '/' + mm.cement : 'خلطة ' + x) + ')'; }).join(' · ') : ''; }
+// 🏭 محطتين: سايلوهات «م2-1 / م2-2 / م2-3» = باتش بلانت 2 · الباقي (1، 2، 3) = باتش بلانت 1
+function plantOf(v) { return /^م\s*2/.test(String(siloMain(v) || v || '').trim()) ? 2 : 1; }
+function hasP2() { return !!((S.curSilo && S.curSilo.p2 && S.curSilo.p2.s) || (S.siloSt || []).some(function (x) { return plantOf(x.silo) === 2; })); }
+function siloNames(pl) { var L = (S.siloSt || []).map(function (x) { return String(x.silo); }); ['1', '2', '3', 'م2-1', 'م2-2', 'م2-3'].forEach(function (x) { if (L.indexOf(x) < 0) L.push(x); }); return pl ? L.filter(function (x) { return plantOf(x) === pl; }) : L; }
+function curOf(pl) { var c = S.curSilo || {}; return pl === 2 ? (c.p2 || {}) : c; }
+function siloFor(mix, pl) { var c = curOf(pl || 1), m = c.map || {}; return String(m[String(mix || '').trim()] || c.s || ''); }
+function siloMapTxt(pl) { var c = curOf(pl || 1), m = c.map || {}, k = Object.keys(m); return k.length ? k.map(function (x) { var mm = mixBy(x); return 'سايلو ' + m[x] + ' (' + (mm ? mm.grade + '/' + mm.cement : 'خلطة ' + x) + ')'; }).join(' · ') : ''; }
 function pickProd(k, v) {
   prodForm[k] = v;
   if (k === 'mix' && !+prodForm.adj && siloFor(v) && siloFor(v) !== String(prodForm.silo || '')) { pickProd('silo', siloFor(v)); prodForm.mix = v; }
@@ -1652,10 +1657,10 @@ function renderProdRep() {
   else {
     var R = repData.rep;
     h += '<!--CONF-->';
-    h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + (S.role === 'acct' ? ' يوم مأكد' : ' يوم من الشهر') + '</div>' : '') + '</div></div></div>' +
+    h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³' + (R.plant2 ? '<div class="muted" style="font-size:12px">م1 ' + (R.t1 || 0) + ' · م2 ' + (R.t2 || 0) + '</div>' : '') + '</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + (S.role === 'acct' ? ' يوم مأكد' : ' يوم من الشهر') + '</div>' : '') + '</div></div></div>' +
       '<div class="card"><table style="width:100%;border-collapse:collapse;font-size:.9em"><tr style="background:#eef1f4"><th>العميل</th><th>الموقع</th><th>الجهد</th><th>م³</th><th>إضافة</th><th>المضخات</th></tr>' +
       R.rows.map(function (g) {
-        return '<tr style="border-bottom:1px solid #eee;cursor:pointer" data-c="' + esc(g.fullClient || g.client) + '"' + (S.role === 'acct' ? '' : ' onclick="dlGo(repDate,this.dataset.c)"') + '><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.grade && g.cement ? g.grade + '/' + g.cement : (g.grade || g.mix || '')) + ((g.ord || 1) > 1 || R.rows.some(function (x) { return x !== g && x.client === g.client && x.site === g.site && x.mix === g.mix && (x.ord || 1) !== (g.ord || 1); }) ? '<br><span class="muted">طلبية ' + (g.ord || 1) + '</span>' : '') + '</td><td><b>' + g.qty + '</b></td><td>' + esc(g.adm) + (g.adm2 ? '<br><span class="muted">+ ' + esc(g.adm2) + ' ' + esc(g.admT2 || '') + '</span>' : '') + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
+        return '<tr style="border-bottom:1px solid #eee;cursor:pointer" data-c="' + esc(g.fullClient || g.client) + '"' + (S.role === 'acct' ? '' : ' onclick="dlGo(repDate,this.dataset.c)"') + '><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.grade && g.cement ? g.grade + '/' + g.cement : (g.grade || g.mix || '')) + ((g.ord || 1) > 1 || R.rows.some(function (x) { return x !== g && x.client === g.client && x.site === g.site && x.mix === g.mix && (x.ord || 1) !== (g.ord || 1); }) ? '<br><span class="muted">طلبية ' + (g.ord || 1) + '</span>' : '') + '</td><td><b>' + g.qty + '</b>' + (R.plant2 ? '<div class="muted" style="font-size:11px;white-space:nowrap">م1 ' + (g.q1 || 0) + ' · م2 ' + (g.q2 || 0) + '</div>' : '') + '</td><td>' + esc(g.adm) + (g.adm2 ? '<br><span class="muted">+ ' + esc(g.adm2) + ' ' + esc(g.admT2 || '') + '</span>' : '') + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
           Object.keys(g.pumps).map(function (p) { return esc(p) + ': ' + g.pumps[p]; }).join('<br>') + '</td></tr>';
       }).join('') + '</table>' + (R.rows.length ? '' : '<p class="center muted">مفيش عربيات اليوم ده</p>') +
       (R.rows.length && S.role !== 'acct' ? '<p class="muted" style="margin:6px 0 0">👆 دوس على أي سطر تطلعلك عربياته بمواعيدها وتعدّل.</p>' : '') +
@@ -2584,7 +2589,9 @@ function mgrApprove(sid) { if (gNo()) return;
 }
 // ===================== الإضافات + الجرد اليومي =====================
 var admForm = null, countForm = null, countResult = null;
-function admTypeList() { var o = Object.keys(S.admTypes || {}); (S.admix || []).forEach(function (a) { if (o.indexOf(a.type) < 0) o.push(a.type); }); return o; }
+// 🧴 خزانات الإضافات: المحطة 2 خزاناتها منفصلة «م2 1064» (بتظهر في توريد/جرد الإضافات لما المحطة 2 تشتغل)
+function admTankList() { var o = admTypeList().filter(function (t) { return !/^م2 /.test(t); }); if (hasP2()) o.slice().forEach(function (t) { if (o.indexOf('م2 ' + t) < 0) o.push('م2 ' + t); }); (S.admix || []).forEach(function (a) { if (o.indexOf(a.type) < 0) o.push(a.type); }); return o; }
+function admTypeList() { var o = Object.keys(S.admTypes || {}); (S.admix || []).forEach(function (a) { if (o.indexOf(a.type) < 0 && !/^م2 /.test(a.type)) o.push(a.type); }); return o; }
 function dens(t) { return +((S.admTypes || {})[t]) || +(((S.admix || []).filter(function (a) { return a.type === t; })[0] || {}).dens) || 1; }
 /** جرعة إضافة المحطة: من سجل QC-F-25 للعميل النهارده (آخر تعديل)، وإلا من الخلطة */
 function admAuto(f, force) {
@@ -2610,7 +2617,7 @@ function admCards() {
       '<br><span class="muted">النهارده: توريد ' + a.inToday + ' كجم · صرف ' + a.outToday + ' كجم' + (a.siteToday ? ' (منها للموقع ' + a.siteToday + ')' : '') + ' · كثافة ' + a.dens + (a.last ? ' · آخر جرد ' + esc(a.last) : '') + '</span></div>';
   }).join('') + '</div>';
 }
-function newAdm(kind) { var t = admTypeList(); kind = kind || 'توريد'; admForm = { id: uid(), ts: Date.now(), kind: kind, date: today(), time: nowHM(), type: t[0] || '', qty: '', unit: kind === 'جرد' ? 'لتر' : 'كجم', note: '' }; renderSilo(); }
+function newAdm(kind) { var t = admTankList(); kind = kind || 'توريد'; admForm = { id: uid(), ts: Date.now(), kind: kind, date: today(), time: nowHM(), type: t[0] || '', qty: '', unit: kind === 'جرد' ? 'لتر' : 'كجم', note: '' }; renderSilo(); }
 function admType(v) {
   if (v === '__new') {
     var n = prompt('اسم نوع الإضافة الجديد:'); if (!n || !n.trim()) return renderAdmForm();
@@ -2621,7 +2628,7 @@ function admType(v) {
   admForm.type = v; renderAdmForm();
 }
 function renderAdmForm() {
-  var f = admForm, t = admTypeList(); if (f.type && t.indexOf(f.type) < 0) t.unshift(f.type);
+  var f = admForm, t = admTankList(); if (f.type && t.indexOf(f.type) < 0) t.unshift(f.type);
   var conv = +f.qty ? (f.unit === 'كجم' ? ' = ' + Math.round(+f.qty / dens(f.type) * 10) / 10 + ' لتر' : ' = ' + Math.round(+f.qty * dens(f.type) * 10) / 10 + ' كجم') : '';
   var jard = f.kind === 'جرد', book = ((S.admix || []).filter(function (a) { return a.type === f.type; })[0] || {});
   document.getElementById('app').innerHTML = '<div class="card"><h3>' + (jard ? '📏 تصحيح رصيد إضافة' : '🧴 توريد إضافات') + '</h3>' +
@@ -2796,7 +2803,7 @@ function renderSiloForm() {
   var types = {}, srcs = {}; (S.siloSt || []).forEach(function (s) { s.layers.forEach(function (l) { if (l.type) types[l.type] = 1; if (l.source) srcs[l.source] = 1; }); });
   var h = '<div class="card"><h3>' + (jard ? '📏 جرد / تصحيح رصيد' : '🚛 استلام أسمنت') + '</h3>' +
     (jard ? '<p class="muted">اكتب الموجود فعلاً في السايلو بالطن (من المقياس أو بعد ما يفضى = 0). التطبيق بيظبط الحساب على الرقم ده.</p>' : '') +
-    '<div class="g2"><div><label>السايلو</label><input list="silosF" value="' + esc(f.silo) + '" oninput="siloForm.silo=this.value.trim()"><datalist id="silosF">' + (S.siloSt || []).map(function (x) { return '<option value="' + esc(x.silo) + '">'; }).join('') + '</datalist></div>' +
+    '<div class="g2"><div><label>السايلو</label><input list="silosF" value="' + esc(f.silo) + '" oninput="siloForm.silo=this.value.trim()"><datalist id="silosF">' + siloNames().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
     inp('tons', jard ? 'الموجود فعلاً (طن)' : 'الكمية (طن)', 'inputmode="decimal"') +
     '<div><label>المصنع</label><select onchange="siloForm.source=this.value">' + csrcOpts(f.source) + '</select></div>' +
     '<div><label>نوع الأسمنت</label><select onchange="siloForm.type=this.value">' + ctypeOpts(f.type) + '</select></div>' +
@@ -2843,7 +2850,8 @@ function renderSup() {
   if (supForm) return renderSupForm();
   setTimeout(function () { try { pullCurSilo(); } catch (e) {} }, 300);
   var cbN = S.cubeDue || 0, cbBtn = '<button class="btn l" style="position:relative" onclick="openCubes()">🧱 المكعبات' + (cbN ? ' <b style="background:#c0392b;color:#fff;border-radius:10px;padding:0 7px;font-size:13px">' + cbN + '</b>' : '') + '</button>';
-  var swBtn = '<button class="btn l" style="width:100%;background:#fff4e5;color:#8a4b00" onclick="siloSwitch()">🏭 شغالين من سايلو <b>' + esc(siloTxt(S.curSilo && S.curSilo.s) || '—') + '</b>' + (siloMapTxt() ? ' + <b>' + esc(siloMapTxt()) + '</b>' : '') + ' · 🔄 تغيير</button>';
+  var swBtn = '<button class="btn l" style="width:100%;background:#fff4e5;color:#8a4b00" onclick="siloSwitch()">🏭 ' + (hasP2() ? 'م1: ' : '') + 'شغالين من سايلو <b>' + esc(siloTxt(S.curSilo && S.curSilo.s) || '—') + '</b>' + (siloMapTxt() ? ' + <b>' + esc(siloMapTxt()) + '</b>' : '') + ' · 🔄 تغيير</button>' +
+    (hasP2() ? '<button class="btn l" style="width:100%;margin-top:6px;background:#e8f4fd;color:#1f4e78" onclick="siloSwitch(2)">🏭 م2: شغالين من سايلو <b>' + esc(siloTxt(curOf(2).s) || '—') + '</b>' + (siloMapTxt(2) ? ' + <b>' + esc(siloMapTxt(2)) + '</b>' : '') + ' · 🔄 تغيير</button>' : '');
   var h;
   if (S.mgr) {   // المدير: 4 أقسام بشريط تحت — التشغيل هو الرئيسية
     var sec = function (t, body) { return '<div class="card" style="padding:10px"><div class="muted" style="font-weight:bold;margin-bottom:6px">' + t + '</div>' + body + '</div>'; };
@@ -3135,11 +3143,11 @@ function pullCurSilo(cb) {
 }
 // ===================== تغيير السايلو: مرة واحدة بدل كل عربية =====================
 var swF = null;
-function siloSwitch() {
-  var cur = (S.curSilo && S.curSilo.s) || '';
-  var used = {}; (S.dispToday || []).forEach(function (d) { if (d.silo && d.status !== 'ملغية') used[d.silo] = (used[d.silo] || 0) + 1; });
+function siloSwitch(pl) {
+  pl = pl === 2 ? 2 : 1; var cur = curOf(pl).s || '';
+  var used = {}; (S.dispToday || []).forEach(function (d) { if (d.silo && d.status !== 'ملغية' && plantOf(d.silo) === pl) used[d.silo] = (used[d.silo] || 0) + 1; });
   var from = Object.keys(used).sort(function (a, b) { return used[b] - used[a]; })[0] || cur;
-  swF = { to: '', from: siloMain(from) || from, since: '00:00', fix: false, mixOn: false, to2: '', p1: 50 };
+  swF = { pl: pl, to: '', from: siloMain(from) || from, since: '00:00', fix: false, mixOn: false, to2: '', p1: 50 };
   var cp = siloParts(cur); if (cp.length > 1) { swF.to = cp[0].silo; swF.to2 = cp[1].silo; swF.p1 = cp[0].pct; swF.mixOn = true; }
   renderSiloSwitch();
 }
@@ -3148,10 +3156,11 @@ function swCount() {
   return (S.dispToday || []).filter(function (d) { return d.status !== 'ملغية' && String(d.silo || '') === String(swF.from) && String(d.exit || '00:00') >= (swF.since || '00:00'); }).length;
 }
 function renderSiloSwitch() {
-  var silos = (S.siloSt || []).map(function (x) { return String(x.silo); }); if (!silos.length) silos = ['1', '2', '3'];
+  var silos = siloNames(swF.pl || 1);
   var opt = function (sel) { return silos.map(function (x) { return '<option' + (x === String(sel) ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); };
   var n = swCount();
-  document.getElementById('app').innerHTML = '<div class="card"><h3>🔄 تغيير السايلو</h3><p class="muted">اختار السايلو اللي المحطة بتعبّي منه دلوقتي — كل العربيات الجديدة هتتكتب عليه لوحدها (لكل المشرفين).</p>' +
+  var tabs = '<div class="g2" style="gap:6px;padding:10px 10px 0">' + [1, 2].map(function (n) { return '<button class="btn ' + ((swF.pl || 1) === n ? 'g' : 'l') + '" onclick="siloSwitch(' + n + ')">🏭 باتش بلانت ' + n + '</button>'; }).join('') + '</div>';
+  document.getElementById('app').innerHTML = tabs + '<div class="card"><h3>🔄 تغيير السايلو — محطة ' + (swF.pl || 1) + '</h3><p class="muted">اختار السايلو اللي المحطة بتعبّي منه دلوقتي — كل العربيات الجديدة هتتكتب عليه لوحدها (لكل المشرفين).</p>' +
     '<label>شغالين دلوقتي من سايلو</label><select onchange="swF.to=this.value;renderSiloSwitch()"><option value="">— اختار —</option>' + opt(swF.to) + '</select>' +
     '<label class="chk" style="margin-top:12px"><input type="checkbox" ' + (swF.mixOn ? 'checked' : '') + ' onchange="swF.mixOn=this.checked;renderSiloSwitch()"> 🔀 بنخلط مع سايلو تاني بنسبة</label>' +
     (swF.mixOn ? '<div class="g2" style="margin-top:6px"><div><label>نسبة سايلو ' + esc(swF.to || 'الأول') + ' %</label><input type="number" inputmode="numeric" min="1" max="99" value="' + esc(swF.p1) + '" onchange="swF.p1=Math.min(99,Math.max(1,+this.value||50));renderSiloSwitch()"></div>' +
@@ -3165,7 +3174,7 @@ function renderSiloSwitch() {
 }
 /** سايلو تاني في نفس الوقت: كل جهد يتعبّى من أنهي سايلو */
 function siloMapCard(silos) {
-  var c = S.curSilo || {}; if (!swF.map) swF.map = JSON.parse(JSON.stringify(c.map || {}));
+  var c = curOf(swF.pl || 1); if (!swF.map) swF.map = JSON.parse(JSON.stringify(c.map || {}));
   var base = siloTxt(swF.to ? swTarget() : c.s) || '؟';
   return '<div class="card" style="border:2px solid #1f4e78"><h3 style="margin-top:0">🔀 شغالين من سايلوهين في نفس الوقت؟</h3><p class="muted" style="margin:0 0 8px">لو فيه جهد بيتعبّى من سايلو تاني (نوع أسمنت تاني): اختاره هنا. أي جهد مش متحدد = السايلو الأساسي (' + esc(base) + '). الخروج و QC-F-25 بيختاروا السايلو لوحدهم على حسب الجهد.</p>' +
     (S.mixes || []).map(function (m) {
@@ -3178,9 +3187,9 @@ function siloMapCard(silos) {
 function siloMapGo() { if (gNo()) return;
   if (!navigator.onLine) return toast('محتاج نت');
   var m = {}; Object.keys(swF.map || {}).forEach(function (k) { if (swF.map[k]) m[k] = swF.map[k]; });
-  api({ action: 'silomap', code: S.code, map: m }).then(function (r) {
+  api({ action: 'silomap', code: S.code, map: m, plant: swF.pl || 1 }).then(function (r) {
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
-    S.curSilo = r.curSilo; curSiloAt = Date.now(); save(); swF.map = null; toast('✅ اتحفظ — ' + (siloMapTxt() || 'كله من سايلو ' + (r.curSilo.s || ''))); renderSiloSwitch();
+    S.curSilo = r.curSilo; curSiloAt = Date.now(); save(); swF.map = null; toast('✅ اتحفظ — ' + (siloMapTxt(swF.pl) || 'كله من سايلو ' + (curOf(swF.pl).s || ''))); renderSiloSwitch();
   }).catch(function () { toast('❌ مشكلة في النت'); });
 }
 var swBusy = false;
@@ -3203,7 +3212,7 @@ function siloSwitchGo() { if (gNo()) return;
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
     S.curSilo = r.curSilo; curSiloAt = Date.now(); if (r.today) S.dispToday = r.today; if (r.silos) S.siloSt = r.silos; save(); swF = null; render();
     var ad = r.adj && r.adj.added && r.adj.added.length ? '\n\n🧪 اتضاف سطر تعديل في QC-F-25 لـ: ' + r.adj.added.join('، ') + '\n(مكتوب فيه التعديل من أنهي عربية)' : '';
-    if (ad || (r.adj && r.adj.full && r.adj.full.length)) alert('✅ شغالين من سايلو ' + siloTxt(r.curSilo.s) + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : '') + ad + (r.adj && r.adj.full && r.adj.full.length ? '\n\n⚠️ مقدرتش أضيف تعديل لـ ' + r.adj.full.join('، ') + ' — عندهم 3 تعديلات.' : '')); else toast('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : ''));
+    if (ad || (r.adj && r.adj.full && r.adj.full.length)) alert('✅ شغالين من سايلو ' + siloTxt(b.to) + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : '') + ad + (r.adj && r.adj.full && r.adj.full.length ? '\n\n⚠️ مقدرتش أضيف تعديل لـ ' + r.adj.full.join('، ') + ' — عندهم 3 تعديلات.' : '')); else toast('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : ''));
   }).catch(function () { swBusy = false; toast('❌ مشكلة في النت'); });
 }
 // ⏰ قبل تسليم الوردية بساعة: المشرف يراجع مع الفنيين اللي ماشيين (تنبيهاتهم + الصبات المفتوحة اللي لازم تتسلم)
@@ -3223,7 +3232,8 @@ function shiftWarnHtml(si) {
 function newDispatch() {
   var last = S.disp[S.disp.length - 1] || {};
   supForm = { id: uid(), ts: Date.now(), date: today(), exit: nowHM(), client: last.client || '', site: last.site || '', silo: siloFor(usualMix(last.client, last.site) || last.grade) || last.silo || '', grade: usualMix(last.client, last.site) || last.grade || '', qty_m3: last.qty_m3 || 9, truck: '', driver: '', ticket: '', exit_slump: '', temp: '', samples: '', site_tech: last.site_tech || '', sup_note: '' };
-  var sfid = supForm.id; curSiloAt = 0; pullCurSilo(function () { var sv = siloFor(supForm && supForm.grade); if (supForm && supForm.id === sfid && !supForm.siloTouched && sv && supForm.silo !== sv) { supForm.silo = sv; if (view === 'home' || view === 'disp') renderSupForm(); toast('🏭 السايلو: ' + sv); } });
+  if (hasP2() && S.lastPlant === 2) { supForm.plant = 2; supForm.silo = siloFor(supForm.grade, 2) || supForm.silo; }
+  var sfid = supForm.id; curSiloAt = 0; pullCurSilo(function () { var sv = siloFor(supForm && supForm.grade, supForm && supForm.plant); if (supForm && supForm.id === sfid && !supForm.siloTouched && sv && supForm.silo !== sv) { supForm.silo = sv; if (view === 'home' || view === 'disp') renderSupForm(); toast('🏭 السايلو: ' + sv); } });
   render();
 }
 var shEdit = false;
@@ -3324,7 +3334,7 @@ function renderSupForm() {
     '<div style="grid-column:1/-1">' + supSel('grade', 'الجهد / المحتوى', (S.mixes || []).map(function (m) { return m.code; }), mixLab) +
     (f.grade && mixBy(String(f.grade)) ? '<div style="margin-top:4px;padding:6px 10px;border-radius:8px;background:#fdf2e9;font-weight:bold;font-size:1.15em;text-align:center">العربية دي: جهد ' + esc(mixBy(String(f.grade)).grade) + ' / محتوى ' + esc(mixBy(String(f.grade)).cement) + '</div>' : '') + '</div>' +
     inp('ticket', 'رقم البون', 'inputmode="numeric"') +
-    '<div><label>السايلو</label><input list="silosD" value="' + esc(f.silo || '') + '" onchange="sf(\'silo\',this.value.trim());supForm.siloTouched=1;renderSupForm()"><datalist id="silosD">' + (S.siloSt || []).map(function (x) { return '<option value="' + esc(x.silo) + '">'; }).join('') + '</datalist></div><div></div></div>' +
+    '<div><label>السايلو</label><input list="silosD" value="' + esc(f.silo || '') + '" onchange="sf(\'silo\',this.value.trim());supForm.siloTouched=1;renderSupForm()"><datalist id="silosD">' + siloNames(hasP2() ? (supForm.plant || plantOf(f.silo)) : 0).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' + supPlantFld(f) + '</div>' +
     dispSiloNote(f) + admFields(f) +
     inp('sup_note', 'ملاحظات') + (isEdit ? '<p class="center"><a href="#" style="color:#c0392b" onclick="cancelDispatch();return false">إلغاء العربية دي (اتسجلت بالغلط)</a></p>' : '') + '</div>' +
     '<div class="bar"><button class="btn l" style="width:30%" onclick="supForm=null;render()">رجوع</button>' +
@@ -3345,6 +3355,13 @@ function pourModeBox(f) {
   return h + '</div>';
 }
 // 📅 يوم الخروج: النهارده أو امبارح (عربية اتنست امبارح) — المدير يقدر يختار أي يوم
+// 🏭 العربية خارجة من أنهي محطة (بيظهر بس لما المحطة 2 تشتغل) — بيختار السايلو الشغال بتاعها لوحده
+function supPlantFld(f) {
+  if (!hasP2()) return '<div></div>';
+  var pl = f.plant || plantOf(f.silo), b = function (n) { return '<button class="btn ' + (pl === n ? 'g' : 'l') + '" style="padding:8px 4px" onclick="supPlant(' + n + ')">🏭 م' + n + '</button>'; };
+  return '<div><label>المحطة</label><div class="g2" style="gap:4px">' + b(1) + b(2) + '</div></div>';
+}
+function supPlant(n) { supForm.plant = n; S.lastPlant = n; supForm.siloTouched = 0; var sv = siloFor(supForm.grade, n); supForm.silo = sv || (n === 2 ? 'م2-1' : '1'); save(); var y = window.scrollY; renderSupForm(); window.scrollTo(0, y); }
 function supDateFld(f) {
   var td = today(), yd = yday(), d = f.date || td, lab = function (x) { return x.slice(8, 10) + '/' + x.slice(5, 7); };
   if (S.mgr) return '<div><label>يوم الخروج</label><input type="date" max="' + td + '" value="' + esc(d) + '" onchange="supDate(this.value)"></div>';
@@ -3369,7 +3386,7 @@ function supSel(k, lab, opts, labf) {
 function supPick(k, el) {
   var v = el.value;
   if (v === '__o') { v = prompt(el.getAttribute('data-lab') || ''); if (v === null) return renderSupForm(); v = v.trim(); }
-  supForm[k] = v; if (k === 'grade') { admAuto(supForm, true); if (!supForm.siloTouched && siloFor(v)) supForm.silo = siloFor(v); }
+  supForm[k] = v; if (k === 'grade') { admAuto(supForm, true); if (!supForm.siloTouched && siloFor(v, supForm.plant)) supForm.silo = siloFor(v, supForm.plant); }
   if (k === 'truck') { var dl = lastDriver(v); if (dl) supForm.driver = dl; }
   var y = window.scrollY; renderSupForm(); window.scrollTo(0, y);
 }
@@ -3638,7 +3655,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v213', updShown = false;
+var APP_V = 'site-sheet-v216', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
@@ -3678,15 +3695,19 @@ function partsHtml(d) {
     '<div class="g2" style="padding:6px 10px 0"><button class="btn l" onclick="whNew(\'item\')">➕ صنف جديد</button>' + (d.boss ? '<button class="btn l" onclick="whNew(\'part\',\'جرد\')">📏 جرد / بداية</button>' : '<button class="btn l" onclick="whEqAdd()">➕ معدة</button>') + '</div>' +
     '<div class="g2" style="padding:6px 10px 0"><button class="btn" style="background:#1f4e78" onclick="pRepOpen()">📊 تقارير قطع الغيار</button>' +
     (d.boss || S.mgr ? '<button class="btn l" onclick="partImpPick()">📥 استيراد شيت قطع الغيار</button>' : '<span></span>') + '</div>';
-  var q = pS.q.trim().toLowerCase();
-  if (q.length >= 2 && pS.res && pS.rq === q) return h + pFindHtml(d) + '</div>' + partsTail(d);
-  var L = P.filter(function (x) { return q ? (x.name.toLowerCase().indexOf(q) >= 0 || String(x.code).indexOf(q) >= 0 || String(x.shelf || '').toLowerCase() === q) : pS.all || x.bal > 0; });
-  h += '<div class="card" style="padding:0"><div style="padding:8px 12px"><b>📦 الرصيد</b> <span class="muted" style="font-size:12px">(' + (q ? L.length + ' نتيجة' : pS.all ? 'كل الأصناف' : 'اللي ليها رصيد بس') + ')</span>' +
-    '<input id="pQ" placeholder="🔍 دوّر على قطعة بالاسم أو الكود أو الرف — في رفح والتجمع وزايد" value="' + esc(pS.q) + '" oninput="pS.q=this.value;pFind()" style="margin-top:6px">' +
-    (q ? '' : '<label class="muted" style="font-size:13px"><input type="checkbox"' + (pS.all ? ' checked' : '') + ' onchange="pS.all=this.checked?1:0;partsRe()"> اعرض الأصناف اللي رصيدها صفر كمان</label>') + '</div>' +
-    (L.length ? L.slice(0, 120).map(function (x) {
+  var q = pS.q.trim().toLowerCase(), cats = {}; P.forEach(function (x) { if (x.cat && (x.bal > 0 || pS.all)) cats[x.cat] = (cats[x.cat] || 0) + 1; });
+  var srv = q.length >= 2 && pS.res && pS.rq === q && (pS.rc || '') === (pS.cat || '');
+  var L = P.filter(function (x) { if (pS.cat && x.cat !== pS.cat) return false; return q ? (x.name.toLowerCase().indexOf(q) >= 0 || String(x.code).indexOf(q) >= 0 || String(x.shelf || '').toLowerCase() === q) : pS.all || x.bal > 0; });
+  h += '<div class="card" style="padding:0"><div style="padding:8px 12px"><b>📦 الرصيد</b> <span class="muted" style="font-size:12px">(' + (srv ? 'بحث في كل المحطات' : q ? L.length + ' نتيجة' : pS.all ? 'كل الأصناف' : 'اللي ليها رصيد بس') + (pS.cat ? ' · ' + esc(pS.cat) : '') + ')</span>' +
+    '<div style="display:flex;gap:6px;margin-top:6px"><input id="pQ" style="flex:1" placeholder="🔍 دوّر على قطعة بالاسم أو الكود أو الرف — في رفح والتجمع وزايد" value="' + esc(pS.q) + '" oninput="pS.q=this.value;pFind()">' +
+    (pS.q ? '<button class="btn l mini" style="width:auto;padding:4px 12px" onclick="pS.q=\'\';pS.res=null;partsRe()">✕</button>' : '') + '</div>' +
+    (Object.keys(cats).length ? '<div style="display:flex;gap:4px;overflow-x:auto;padding:6px 0 2px;white-space:nowrap">' + [['', 'الكل']].concat(Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; }).map(function (c) { return [c, c + ' ' + cats[c]]; })).map(function (c) {
+      return '<button class="btn ' + ((pS.cat || '') === c[0] ? 'g' : 'l') + ' mini" style="width:auto;flex:0 0 auto;padding:4px 10px" data-c="' + esc(c[0]) + '" onclick="pS.cat=this.dataset.c;pS.res=null;pFind()">' + esc(c[1]) + '</button>'; }).join('') + '</div>' : '') +
+    (q ? '' : '<label class="muted" style="font-size:13px"><input type="checkbox"' + (pS.all ? ' checked' : '') + ' onchange="pS.all=this.checked?1:0;partsRe()"> اعرض الأصناف اللي رصيدها صفر كمان</label>') + '</div>';
+  if (srv) return h + pFindHtml(d) + '</div>' + partsTail(d);
+  h += (L.length ? L.slice(0, 120).map(function (x) {
       var bad = x.min > 0 && x.bal <= x.min;
-      return '<div style="padding:6px 12px;border-top:1px solid #eee;display:flex;justify-content:space-between;gap:6px;cursor:pointer' + (bad ? ';background:#fdf2f2' : '') + '" onclick="pItem(\'' + esc(x.code) + '\')"><span><b>' + esc(x.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(x.code) + (x.shelf ? ' · رف ' + esc(x.shelf) : '') + (x.min ? ' · حد الطلب ' + x.min : '') + '</span></span>' +
+      return '<div style="padding:6px 12px;border-top:1px solid #eee;display:flex;justify-content:space-between;gap:6px;cursor:pointer' + (bad ? ';background:#fdf2f2' : '') + '" onclick="pItem(\'' + esc(x.code) + '\')"><span><b>' + esc(x.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(x.code) + (x.cat && !pS.cat ? ' · ' + esc(x.cat) : '') + (x.shelf ? ' · رف ' + esc(x.shelf) : '') + (x.min ? ' · حد الطلب ' + x.min : '') + '</span></span>' +
         '<b style="white-space:nowrap;color:' + (x.bal <= 0 ? '#c0392b' : bad ? '#c0392b' : '#1f4e78') + '">' + whNum(x.bal) + ' ' + esc(x.unit) + '</b></div>';
     }).join('') + (L.length > 120 ? '<p class="muted center" style="font-size:12px">ظاهر أول 120 — دوّر عشان تلاقي الباقي</p>' : '') : '<p class="muted" style="padding:0 12px 10px">' + (P.length ? 'مفيش نتايج' : 'استورد شيت قطع الغيار أو ضيف الأصناف من «➕ صنف جديد»') + '</p>') + '</div>';
   return h + partsTail(d);
@@ -3735,7 +3756,7 @@ function partItemHtml(d) {
   var h = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🔍 تفاصيل القطعة</h3><button class="btn l mini" onclick="pI=null;renderWh()">رجوع</button></div>';
   var R = pI.d; if (!R) return h + '<p class="center muted">⏳ بيحمّل…</p></div>';
   var x = R.item, f = function (v) { return whNum(v); }, bad = x.min > 0 && x.bal <= x.min;
-  h += '<div style="font-size:18px;font-weight:bold;margin-top:6px">' + esc(x.name) + '</div><div class="muted">كود ' + esc(x.code) + (x.shelf ? ' · رف <b>' + esc(x.shelf) + '</b>' : '') + '</div>' +
+  h += '<div style="font-size:18px;font-weight:bold;margin-top:6px">' + esc(x.name) + '</div><div class="muted">كود ' + esc(x.code) + (x.cat ? ' · القسم <b>' + esc(x.cat) + '</b>' : '') + (x.shelf ? ' · رف <b>' + esc(x.shelf) + '</b>' : '') + '</div>' +
     '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;text-align:center">' +
     [['الرصيد', f(x.bal) + ' ' + esc(x.unit), x.bal <= 0 || bad ? '#c0392b' : '#1f4e78'], ['حد الطلب', x.min || '—'], ['الحد الأقصى', x.max || '—'], ['وارد', f(x.inQ)], ['منصرف', f(x.outQ)], ['آخر صرف', x.last ? x.last.slice(5).split('-').reverse().join('/') : '—']].map(function (y) {
       return '<div style="background:#f6f8fa;border-radius:8px;padding:6px 2px"><div class="muted" style="font-size:12px">' + y[0] + '</div><b' + (y[2] ? ' style="color:' + y[2] + '"' : '') + '>' + y[1] + '</b></div>'; }).join('') + '</div>' +
@@ -3756,7 +3777,8 @@ function pFind() {
   var q = pS.q.trim().toLowerCase(); clearTimeout(pFindT);
   if (q.length < 2 || !navigator.onLine) { pS.res = null; return partsRe(); }
   pFindT = setTimeout(function () {
-    api({ action: 'wh', code: S.code, op: 'partfind', q: q }).then(function (r) { if (!r || r.ok === false || pS.q.trim().toLowerCase() !== q) return; pS.res = r; pS.rq = q; partsRe(); }).catch(function () {});
+    var c = pS.cat || '';
+    api({ action: 'wh', code: S.code, op: 'partfind', q: q, cat: c }).then(function (r) { if (!r || r.ok === false || pS.q.trim().toLowerCase() !== q || (pS.cat || '') !== c) return; pS.res = r; pS.rq = q; pS.rc = c; partsRe(); }).catch(function () {});
   }, 350);
   partsRe();
 }
@@ -3764,7 +3786,7 @@ function pFindHtml(d) {
   var R = pS.res, L = R.res || [];
   return '<div style="padding:0 12px 6px" class="muted">' + (R.n ? R.n + ' نتيجة في الكتالوج' + (R.n > L.length ? ' (ظاهر أول ' + L.length + ')' : '') : 'مفيش قطعة بالاسم ده في أي محطة') + '</div>' + L.map(function (x) {
     var oth = (x.tg ? 'التجمع <b>' + whNum(x.tg) + '</b>' : '') + (x.tg && x.zy ? ' · ' : '') + (x.zy ? 'زايد <b>' + whNum(x.zy) + '</b>' : '');
-    return '<div style="padding:6px 12px;border-top:1px solid #eee;cursor:pointer' + (x.bal > 0 ? '' : ';background:#fafafa') + '" onclick="pItem(\'' + esc(x.code) + '\')"><div style="display:flex;justify-content:space-between;gap:6px"><span><b>' + esc(x.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(x.code) + (x.shelf ? ' · رف ' + esc(x.shelf) : '') + '</span></span>' +
+    return '<div style="padding:6px 12px;border-top:1px solid #eee;cursor:pointer' + (x.bal > 0 ? '' : ';background:#fafafa') + '" onclick="pItem(\'' + esc(x.code) + '\')"><div style="display:flex;justify-content:space-between;gap:6px"><span><b>' + esc(x.name) + '</b><br><span class="muted" style="font-size:12px">' + esc(x.code) + (x.cat ? ' · ' + esc(x.cat) : '') + (x.shelf ? ' · رف ' + esc(x.shelf) : '') + '</span></span>' +
       '<span style="text-align:left;white-space:nowrap">رفح <b style="color:' + (x.bal > 0 ? '#1f4e78' : '#c0392b') + '">' + whNum(x.bal) + '</b> ' + esc(x.unit) + '</span></div>' +
       (x.bal <= 0 ? '<div style="font-size:12px;margin-top:2px">' + (oth ? '📍 موجودة في: ' + oth : '<span class="muted">مش موجودة في أي محطة</span>') + '</div>' : oth ? '<div class="muted" style="font-size:12px">وكمان: ' + oth + '</div>' : '') + '</div>';
   }).join('');
@@ -3793,11 +3815,11 @@ function partImpRead(f) {
     if (!B || !M) return alert('الشيت لازم يكون فيه «Balance» و«Movement»');
     // Balance
     var hb = pHdr(B, ['الكود', 'الصنف', 'الوحدة']); if (hb < 0) return alert('مالقيتش عناوين شيت Balance');
-    var bh = B[hb], cC = pCol(bh, 'الكود'), cN = pCol(bh, 'الصنف'), cU = pCol(bh, 'الوحدة'), cR = pCol(bh, 'الرصيد المتبقي'), cSh = pCol(bh, 'الرف'), cLoc = pCol(bh, 'Storage'), cMin = pCol(bh, 'الحد الادنى'), cMax = pCol(bh, 'الحد الاقصى');
+    var bh = B[hb], cC = pCol(bh, 'الكود'), cN = pCol(bh, 'الصنف'), cU = pCol(bh, 'الوحدة'), cR = pCol(bh, 'الرصيد المتبقي'), cSh = pCol(bh, 'الرف'), cLoc = pCol(bh, 'Storage'), cCat = pCol(bh, 'القسم'), cMin = pCol(bh, 'الحد الادنى'), cMax = pCol(bh, 'الحد الاقصى');
     var stCol = function (re, def) { for (var i = 0; i <= hb; i++) for (var j = 0; j < B[i].length; j++) if (re.test(String(B[i][j]))) return j; return def; };
     var cRf = stCol(/رصيد رفح/, cR), cTg = stCol(/رصيد التجمع/, cR >= 0 ? cR + 1 : -1), cZy = stCol(/رصيد زايد/, cR >= 0 ? cR + 2 : -1); cR = cRf;
     var bal = {}, items = {};
-    B.slice(hb + 1).forEach(function (r) { var c = pCode(r[cC]); if (!c || !String(r[cN]).trim()) return; items[c] = { code: c, name: String(r[cN]).trim(), unit: String(r[cU] || '').trim() || 'قطعة', min: cMin >= 0 ? pNum(r[cMin]) : 0, max: cMax >= 0 ? pNum(r[cMax]) : 0, shelf: cSh >= 0 ? String(r[cSh] || '').trim() : '', loc: cLoc >= 0 ? pCode(r[cLoc]) : '', tg: cTg >= 0 ? pNum(r[cTg]) : 0, zy: cZy >= 0 ? pNum(r[cZy]) : 0 }; bal[c] = cR >= 0 ? pNum(r[cR]) : 0; });
+    B.slice(hb + 1).forEach(function (r) { var c = pCode(r[cC]); if (!c || !String(r[cN]).trim()) return; items[c] = { code: c, name: String(r[cN]).trim(), unit: String(r[cU] || '').trim() || 'قطعة', min: cMin >= 0 ? pNum(r[cMin]) : 0, max: cMax >= 0 ? pNum(r[cMax]) : 0, shelf: cSh >= 0 ? String(r[cSh] || '').trim() : '', loc: cLoc >= 0 ? pCode(r[cLoc]) : '', tg: cTg >= 0 ? pNum(r[cTg]) : 0, zy: cZy >= 0 ? pNum(r[cZy]) : 0, cat: cCat >= 0 ? String(r[cCat] || '').trim() : '' }; bal[c] = cR >= 0 ? pNum(r[cR]) : 0; });
     // Movement
     var hm = pHdr(M, ['الحركة', 'كود']); if (hm < 0) return alert('مالقيتش عناوين شيت Movement');
     var mh = M[hm], mD = pCol(mh, 'التاريخ'), mK = pCol(mh, 'الحركة'), mC = pCol(mh, 'كود'), mN = pCol(mh, 'الصنف'), mU = pCol(mh, 'الوحدة'), mIn = pCol(mh, 'اضافة'), mOut = pCol(mh, 'صرف'), mE = pCol(mh, 'المعدة'), mDoc = pCol(mh, 'رقم الاذن'), mOrd = pCol(mh, 'order'), mNote = pCol(mh, 'ملاحظات'), mSup = pCol(mh, 'المورد');
@@ -3909,8 +3931,8 @@ function pRepRows(k) {
   var R = pR && pR.d, A, name; if (!R) return null;
     if (k === 'eq') { name = 'صرف المعدات ' + R.from + '_' + R.to; A = [['المعدة', 'الكود', 'الصنف', 'الكمية', 'الوحدة', 'مرات الصرف']]; R.byEq.forEach(function (g) { g.lines.forEach(function (l) { A.push([g.eq, l.code, l.name, l.qty, l.unit, l.times]); }); }); }
     else if (k === 'po') { name = 'مطلوب ومجاش'; A = [['الصنف', 'الكود', 'PO', 'PR', 'المورد', 'الوحدة', 'المطلوب', 'المستلم', 'الناقص', 'الرصيد', 'استلام 1', 'استلام 2']]; R.pos.forEach(function (x) { A.push([x.name, x.code, x.po, x.pr, x.vendor, x.unit, x.qty, x.recv, x.diff, x.bal, x.d1, x.d2]); }); }
-    else if (k === 'zero') { name = 'رصيده صفر'; A = [['الصنف', 'الكود', 'الوحدة', 'حد الطلب', 'الرصيد', 'آخر صرف', 'الرف']]; R.zero.forEach(function (x) { A.push([x.name, x.code, x.unit, x.min, x.bal, x.last, x.shelf]); }); }
-    else { name = 'الحد الأدنى'; A = [['الصنف', 'الكود', 'الوحدة', 'حد الطلب', 'الأقصى', 'الرصيد', 'المطلوب للأقصى', 'الرف']]; R.low.forEach(function (x) { A.push([x.name, x.code, x.unit, x.min, x.max, x.bal, x.need, x.shelf]); }); }
+    else if (k === 'zero') { name = 'رصيده صفر'; A = [['الصنف', 'الكود', 'القسم', 'الوحدة', 'حد الطلب', 'الرصيد', 'آخر صرف', 'الرف']]; R.zero.forEach(function (x) { A.push([x.name, x.code, x.cat || '', x.unit, x.min, x.bal, x.last, x.shelf]); }); }
+    else { name = 'الحد الأدنى'; A = [['الصنف', 'الكود', 'القسم', 'الوحدة', 'حد الطلب', 'الأقصى', 'الرصيد', 'المطلوب للأقصى', 'الرف']]; R.low.forEach(function (x) { A.push([x.name, x.code, x.cat || '', x.unit, x.min, x.max, x.bal, x.need, x.shelf]); }); }
   return { name: name, A: A };
 }
 // 🖨 طباعة أي تقرير: جدول A4 بالعربي + مين عمله والإمضاءات
