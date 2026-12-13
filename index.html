@@ -379,6 +379,7 @@ function render() {
   if (S.mgr && view === 'mdisp') return renderMDisp();
   if (S.mgr && view === 'admin') return renderAdmin();
   if (S.role === 'sup' && view === 'cubes') return renderCubes();
+  if (S.role === 'sup' && view === 'cbeval') return renderEval();
   if (S.role === 'sup' && view === 'ctrace') return renderTrace();
   if (S.role === 'sup') { if (view === 'prod') return renderProd(); if (view === 'silo') return renderSilo(); if (view === 'book') return renderBook(); if (view === 'rep13') return renderProdRep(); if (view === 'pours' || view === 'pour') view = 'home'; return renderSup(); }
   if (view === 'rep' && cur) return renderReport();
@@ -1887,7 +1888,9 @@ function renderCubes() {
   if (!cbD) h += '<p class="center muted">⏳ بيحمّل…</p>';
   else if (cbD.err) h += '<p class="center" style="color:#c0392b">⚠️ ' + esc(cbD.err) + '</p>';
   else {
+    h += '<div style="padding:0 10px 8px"><button class="btn" style="width:100%;background:#2c3e50" onclick="openEval()">📊 تقييم التكسير والمشاكل</button></div>';
     if (cbD.printUrl) h += '<div style="padding:0 10px 8px"><a class="btn l" style="display:block;text-align:center;text-decoration:none" target="_blank" href="' + esc(cbD.printUrl) + '">🖨 تقرير تكسير يوم ' + esc(d) + ' (F-01-12)</a></div>';
+    h += cubeAlHtml();
     if (S.mgr && cbD.pend && cbD.pend.length) h += '<div class="card" style="padding:0;border:2px solid #27ae60"><div style="padding:8px 12px;font-weight:bold;background:#eaf6ee">🕓 نتايج مستنية اعتمادك (' + cbD.pend.length + ') — بعد الاعتماد تظهر للإدارة</div>' + cbD.pend.map(function (x) { return cbCard(x, false); }).join('') + '</div>';
     h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold;background:#fff4e5">⏰ مطلوب تكسيره' + (d === today() ? ' النهارده' : ' لحد ' + esc(d)) + ' (' + cbD.due.length + ')</div>' +
       (cbD.due.map(function (x) { return cbCard(x, true); }).join('') || '<p class="muted center" style="padding:12px">مفيش ✅</p>') + '</div>';
@@ -1909,6 +1912,140 @@ function renderCubes() {
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="cbLoad()">🔄 تحديث</button><button class="btn l" onclick="view=\'home\';render()">رجوع</button></div>';
   document.getElementById('app').innerHTML = h;
   Object.keys(cbOpen).forEach(function (id) { try { cbLive(id); } catch (e) {} });
+}
+// ===================== 🔔 تنبيه المدير بمشاكل التكسير (أول ما حد يسجل نتيجة فيها مشكلة) =====================
+var calAt = 0;
+function cubeAlPoll(force) {
+  if (!S.mgr || !S.code || !navigator.onLine || S.preview) return;
+  if (!force && Date.now() - calAt < 50000) return; calAt = Date.now();
+  api({ action: 'cubeal', code: S.code }).then(function (r) {
+    if (!r || !r.ok) return;
+    var before = (S.cubeAl || []).length, seen = S.cubeAlSeen || {}, fresh = r.list.filter(function (a) { return seen[a.id] !== a.at; });
+    S.cubeAl = r.list; r.list.forEach(function (a) { seen[a.id] = a.at; }); S.cubeAlSeen = seen; save();
+    if (fresh.length) {
+      var a = fresh[0], txt = (a.lvl === 'r' ? '🔴' : '🟠') + ' مشكلة تكسير: ' + a.client + ' (' + a.age + ' يوم) — ' + a.probs.map(function (q) { return q.kind; }).join('، ') + (fresh.length > 1 ? ' +' + (fresh.length - 1) : '');
+      toast(txt); try { navigator.vibrate && navigator.vibrate([300, 120, 300, 120, 300]); } catch (e) {}
+      if (window.Notification && Notification.permission === 'granted' && navigator.serviceWorker)
+        navigator.serviceWorker.ready.then(function (g) { fresh.slice(0, 3).forEach(function (x) { g.showNotification((x.lvl === 'r' ? '🔴' : '🟠') + ' مشكلة تكسير — ' + x.client, { body: x.age + ' يوم · صب ' + x.pour + ' · متوسط ' + x.avg + ' (' + x.pct + '%)\n' + x.probs.map(function (q) { return q.kind + ': ' + q.msg; }).join('\n'), tag: 'cal' + x.id, renotify: true, icon: 'icon-192.png', lang: 'ar', dir: 'rtl' }); }); }).catch(function () {});
+    }
+    if (fresh.length || before !== r.list.length) { if (view === 'home' && !supForm) render(); else if (view === 'cubes') renderCubes(); }
+  }).catch(function () {});
+}
+setInterval(function () { cubeAlPoll(); }, 60000); setTimeout(function () { cubeAlPoll(true); }, 5000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) cubeAlPoll(); });
+function cubeAlOk(id) { if (gNo()) return;
+  S.cubeAl = (S.cubeAl || []).filter(function (a) { return id && a.id !== id; }); save(); if (view === 'cubes') renderCubes(); else render();
+  api({ action: 'cubealok', code: S.code, id: id || '', all: !id }).catch(function () {});
+}
+function cubeAlHtml() {
+  var L = S.mgr ? (S.cubeAl || []) : []; if (!L.length) return '';
+  var red = L.some(function (a) { return a.lvl === 'r'; });
+  return '<div class="card" style="padding:0;border:2px solid ' + (red ? '#c0392b' : '#e67e22') + '"><div style="padding:8px 12px;font-weight:bold;background:' + (red ? '#fdecea' : '#fff4e5') + ';display:flex;justify-content:space-between;align-items:center"><span>🔔 مشاكل في التكسير (' + L.length + ')</span>' +
+    (L.length > 1 ? '<button class="btn l" style="width:auto;padding:3px 10px;font-size:12px" onclick="cubeAlOk()">✓ شفتهم كلهم</button>' : '') + '</div>' +
+    L.slice(0, 3).map(function (a) { return '<div style="padding:7px 12px;border-bottom:1px solid #eef1f4;border-right:4px solid ' + (a.lvl === 'r' ? '#c0392b' : '#e67e22') + '"><div style="display:flex;justify-content:space-between;gap:6px"><div><b>' + esc(a.client) + '</b>' + (a.site ? ' <span class="muted">(' + esc(a.site) + ')</span>' : '') +
+      '<br><span class="muted" style="font-size:12px">' + a.age + ' يوم · صب ' + esc(a.pour) + ' · جهد ' + esc(a.grade) + ' · ' + (a.st || []).filter(Boolean).map(Math.round).join(' / ') + ' = <b>' + esc(a.avg) + '</b> (' + esc(a.pct) + '%) · ' + esc(a.tech || '') + '</span></div>' +
+      '<button class="btn l" style="width:auto;padding:3px 10px;font-size:12px;align-self:flex-start" onclick="cubeAlOk(\'' + esc(a.id) + '\')">✓ تمام</button></div>' +
+      a.probs.map(function (q) { return '<div style="font-size:13px;color:' + (q.lvl === 'r' ? '#c0392b' : '#a04000') + '">• <b>' + esc(q.kind) + ':</b> ' + esc(q.msg) + '</div>'; }).join('') + '</div>'; }).join('') +
+    (L.length > 3 ? '<div class="muted center" style="padding:6px">+ ' + (L.length - 3) + ' كمان</div>' : '') +
+    '<div style="padding:6px 10px;display:flex;gap:6px"><button class="btn l" style="flex:1;padding:6px" onclick="ce.tab=\'prob\';ce.d=null;view=\'cbeval\';ceLoad()">📊 كل المشاكل</button>' +
+    (window.Notification && Notification.permission === 'default' ? '<button class="btn l" style="flex:1;padding:6px" onclick="askNotif()">🔔 فعّل الإشعار</button>' : '') + '</div></div>';
+}
+// ===================== 📊 تقييم التكسير (زي ملف الـ EVALUATION) =====================
+var ce = { from: '', to: '', d: null, busy: false, g: '', tab: 'prob', pf: '' };
+function openEval() { view = 'cbeval'; if (!ce.d) ceLoad(); else renderEval(); }
+function ceMonth(n) { var t = new Date(today() + 'T12:00:00Z'); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + n); var f = t.toISOString().slice(0, 10); t.setUTCMonth(t.getUTCMonth() + 1); t.setUTCDate(0); var e = t.toISOString().slice(0, 10); ce.from = f; ce.to = e > today() ? today() : e; ceLoad(); }
+function ceLoad() {
+  if (!navigator.onLine) { ce.d = { err: 'محتاج نت' }; return renderEval(); }
+  ce.busy = true; renderEval();
+  api({ action: 'cubeeval', code: S.code, from: ce.from, to: ce.to }).then(function (r) {
+    ce.busy = false; ce.d = r && r.ok ? r : { err: (r && r.error) || 'مشكلة' };
+    if (r && r.ok) { ce.from = r.from; ce.to = r.to; if (!r.grades.some(function (g) { return g.key === ce.g; })) ce.g = (r.grades.filter(function (g) { return g.r28.length; })[0] || r.grades[0] || {}).key || ''; }
+    renderEval();
+  }).catch(function () { ce.busy = false; ce.d = { err: 'مشكلة في النت' }; renderEval(); });
+}
+function ceN(v, d) { return v === null || v === undefined ? '—' : (d ? (+v).toFixed(d) : v); }
+function ceChart(g) {
+  var L = g.r28, s = g.s28; if (!L.length || !s) return '';
+  var W = 340, H = 170, pl = 34, pr = 8, pt = 10, pb = 18, vals = L.map(function (o) { return o.avg; }).concat([g.fc, s.fcr || g.fc]);
+  var lo = Math.floor(Math.min.apply(null, vals) * 0.9 / 10) * 10, hi = Math.ceil(Math.max.apply(null, vals) * 1.05 / 10) * 10;
+  var y = function (v) { return pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo || 1)); }, x = function (i) { return pl + (W - pl - pr) * (L.length > 1 ? i / (L.length - 1) : 0.5); };
+  var line = function (v, col, lab, dash) { return '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + col + '" stroke-width="1.3"' + (dash ? ' stroke-dasharray="4 3"' : '') + '/><text x="' + (W - pr - 2) + '" y="' + (y(v) - 3) + '" font-size="9" fill="' + col + '" text-anchor="end">' + lab + ' ' + Math.round(v) + '</text>'; };
+  var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-width:560px;display:block;margin:auto" direction="ltr">';
+  [lo, (lo + hi) / 2, hi].forEach(function (v) { h += '<text x="' + (pl - 4) + '" y="' + (y(v) + 3) + '" font-size="9" fill="#888" text-anchor="end">' + Math.round(v) + '</text><line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#eee"/>'; });
+  h += line(g.fc, '#c0392b', 'fc') + (s.fcr ? line(s.fcr, '#8e44ad', 'Fcr', 1) : '') + line(s.avg, '#2980b9', 'المتوسط', 1);
+  h += '<polyline fill="none" stroke="#7f8c8d" stroke-width="1" points="' + L.map(function (o, i) { return x(i) + ',' + y(o.avg); }).join(' ') + '"/>';
+  L.forEach(function (o, i) { h += '<circle cx="' + x(i) + '" cy="' + y(o.avg) + '" r="3.2" fill="' + (o.ok ? (o.close ? '#27ae60' : '#f39c12') : '#c0392b') + '"><title>' + esc(o.client + ' ' + o.pour + ' = ' + o.avg) + '</title></circle>'; });
+  return h + '<text x="' + pl + '" y="' + (H - 4) + '" font-size="9" fill="#888">العينات بالترتيب (أخضر سليمة · برتقاني تشتت · أحمر مرفوضة)</text></svg>';
+}
+function ceTable(L, fc, d28) {
+  if (!L.length) return '<p class="muted center" style="padding:10px">مفيش</p>';
+  return '<div style="overflow-x:auto"><table class="tbl" style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap"><tr style="background:#f4f6f8"><th>#</th><th>العميل</th><th>صب</th><th>كسر</th><th colspan="3">كجم/سم²</th><th>المتوسط</th><th>%</th><th>R%</th><th>الفني</th></tr>' +
+    L.map(function (o, i) { var bad = d28 ? !o.ok : o.avg < (ce.d.cfg.S7 || 0.65) * fc, rpBad = o.rp !== null && o.rp > ce.d.cfg.R;
+      return '<tr style="border-bottom:1px solid #eef1f4' + (bad ? ';background:#fdecea' : '') + '"><td>' + (i + 1) + '</td><td style="white-space:normal;min-width:90px">' + esc(o.client) + (o.site ? '<br><span class="muted">' + esc(o.site) + '</span>' : '') + '</td><td>' + esc(o.pour.slice(5)) + '</td><td>' + esc(o.crushed.slice(5)) + '</td>' +
+        [0, 1, 2].map(function (j) { var v = o.st[j]; return '<td' + (v && d28 && v < ce.d.cfg.MINC * fc ? ' style="color:#c0392b;font-weight:bold"' : '') + '>' + (v ? Math.round(v) : '—') + '</td>'; }).join('') +
+        '<td><b>' + ceN(o.avg) + '</b></td><td' + (bad ? ' style="color:#c0392b;font-weight:bold"' : '') + '>' + ceN(o.pct) + '</td><td' + (rpBad ? ' style="color:#d35400;font-weight:bold"' : '') + '>' + ceN(o.rp) + '</td><td>' + esc(o.tech || '—') + (o.appr ? '' : ' <span title="مش معتمدة">🕓</span>') + '</td></tr>'; }).join('') + '</table></div>';
+}
+function ceStats(g) {
+  var s = g.s28, s7 = g.s7, h = '';
+  if (s) {
+    var box = function (lab, v, col) { return '<div style="flex:1 1 30%;background:#f7f9fb;border-radius:8px;padding:6px;text-align:center;min-width:90px"><div class="muted" style="font-size:11px">' + lab + '</div><div style="font-size:17px;font-weight:bold' + (col ? ';color:' + col : '') + '">' + v + '</div></div>'; };
+    h += '<div style="display:flex;flex-wrap:wrap;gap:6px">' + box('عدد العينات', s.n) + box('المتوسط', ceN(s.avg) + '<span style="font-size:11px"> (' + s.ratio + '%)</span>', s.avg < g.fc ? '#c0392b' : '') + box('الانحراف S', ceN(s.sd)) +
+      box('Fcr = fc+3S', ceN(s.fcr), s.fcr && s.avg < s.fcr ? '#d35400' : '#27ae60') + box('أعلى / أقل', ceN(s.max) + ' / ' + ceN(s.min)) + box('CV%', ceN(s.cv), s.cv > 15 ? '#c0392b' : s.cv > 10 ? '#d35400' : '#27ae60') +
+      box('المقبول', s.pctOk + '%', s.below ? '#c0392b' : '#27ae60') + box('متقاربة (R≤' + ce.d.cfg.R + '%)', s.close + '%', s.close < 80 ? '#d35400' : '') + box('fck = م−1.64S', ceN(s.fck), s.fck < g.fc ? '#c0392b' : '') + '</div>';
+    var msg = [];
+    if (s.n < 5) msg.push('⚪ العدد أقل من 5 — الإحصاء لسه مش معتمد عليه.');
+    if (s.below) msg.push('🔴 ' + s.below + ' عينة مرفوضة من ' + s.n + '.');
+    if (s.fcr && s.avg < s.fcr) msg.push('🟠 المتوسط ' + s.avg + ' أقل من Fcr ' + s.fcr + ' — هامش الأمان مش كفاية بالتشتت ده.');
+    else if (s.fcr) msg.push('🟢 المتوسط أعلى من Fcr — الخلطة مستقرة.');
+    if (s.avg > ce.d.cfg.OVR * g.fc && s.n >= 5) msg.push('🔵 المتوسط ' + s.ratio + '% من المطلوب — فيه مجال تقلل أسمنت (بعد تجربة).');
+    h += '<div style="margin-top:8px;font-size:13px;line-height:1.7">' + msg.join('<br>') + '</div>';
+  } else h += '<p class="muted">مفيش نتايج 28 يوم في الفترة دي.</p>';
+  if (s7) h += '<div class="muted" style="margin-top:6px;font-size:12px">7 أيام: ' + s7.n + ' عينة · متوسط ' + s7.avg + ' (' + s7.ratio + '% من fc)' + (s7.low ? ' · <b style="color:#c0392b">' + s7.low + ' أقل من ' + Math.round(ce.d.cfg.S7 * 100) + '%</b>' : '') + '</div>';
+  return h;
+}
+function ceScore(L, title) {
+  if (!L.length) return '';
+  return '<div class="card" style="padding:8px 10px"><b>' + title + '</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap;margin-top:6px"><tr style="background:#f4f6f8"><th>الاسم</th><th>عدد</th><th>متوسط R%</th><th>أعلى R%</th><th>متقاربة</th><th>مرفوضة</th><th>م/fc</th><th>نقاط</th></tr>' +
+    L.map(function (t, i) { var top = i === 0 && t.n >= 5 && t.name !== 'غير محدد' && title.indexOf('فني') >= 0;
+      return '<tr style="border-bottom:1px solid #eef1f4' + (top ? ';background:#eaf6ee' : '') + '"><td>' + (top ? '🏆 ' : '') + esc(t.name) + '</td><td>' + t.n + (t.n < 5 ? '<span class="muted" title="أقل من 5">*</span>' : '') + '</td><td>' + ceN(t.rp) + '</td><td' + (t.rpMax > 20 ? ' style="color:#c0392b"' : '') + '>' + ceN(t.rpMax) + '</td><td>' + ceN(t.close) + '%</td><td' + (t.rej ? ' style="color:#c0392b;font-weight:bold"' : '') + '>' + t.rej + '</td><td>' + ceN(t.ratio, 2) + '</td><td><b>' + t.score + '</b></td></tr>'; }).join('') +
+    '</table></div><div class="muted" style="font-size:11px;margin-top:4px">النقاط: 50 تقارب المكعبات (R≤' + ce.d.cfg.R + '%) + 40 نسبة القبول + 10 المتوسط/fc (هدف 1.3). * أقل من 5 عينات مش داخل الترتيب.</div></div>';
+}
+function renderEval() {
+  var d = ce.d || {}, h = '<div class="card"><h3 style="margin-top:0">📊 تقييم التكسير</h3><p class="muted" style="margin:0">زي ملف الـ EVALUATION: لكل جهد إحصاء 28 يوم، ومشاكل التكسير، وتقييم الفنيين — بتاريخ الكسر.</p>' +
+    '<div style="display:flex;gap:6px;margin-top:8px"><button class="btn l" style="padding:6px 10px;flex:1" onclick="ceMonth(0)">الشهر ده</button><button class="btn l" style="padding:6px 10px;flex:1" onclick="ceMonth(-1)">الشهر اللي فات</button></div>' +
+    '<div class="g2" style="margin-top:6px"><input type="date" value="' + esc(ce.from) + '" onchange="ce.from=this.value;ceLoad()"><input type="date" value="' + esc(ce.to) + '" max="' + esc(today()) + '" onchange="ce.to=this.value;ceLoad()"></div></div>';
+  if (ce.busy) h += '<p class="center muted">⏳ بيحسب…</p>';
+  else if (d.err) h += '<p class="center" style="color:#c0392b">⚠️ ' + esc(d.err) + '</p>';
+  else if (d.ok) {
+    var pr = d.probs || [], nr = pr.filter(function (p) { return p.lvl === 'r'; }).length, ny = pr.filter(function (p) { return p.lvl === 'y'; }).length;
+    var tb = function (k, lab) { return '<button class="btn ' + (ce.tab === k ? 'g' : 'l') + '" style="padding:6px 4px;font-size:13px" onclick="ce.tab=\'' + k + '\';renderEval()">' + lab + '</button>'; };
+    h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:0 10px 8px">' + tb('prob', '⚠️ المشاكل' + (nr + ny ? ' (' + (nr + ny) + ')' : '')) + tb('grade', '📈 الجهود') + tb('tech', '👷 الفنيين') + '</div>';
+    if (ce.tab === 'prob') {
+      var kinds = {}; pr.forEach(function (p) { kinds[p.kind] = (kinds[p.kind] || 0) + 1; });
+      var col = { r: '#c0392b', y: '#d35400', i: '#2980b9' }, ic = { r: '🔴', y: '🟠', i: '🔵' };
+      h += '<div class="card" style="padding:8px 10px"><b>' + d.n + ' عينة اتكسرت</b> · <span style="color:#c0392b">' + nr + ' خطيرة</span> · <span style="color:#d35400">' + ny + ' تحتاج مراجعة</span>' + (d.unap ? '<br><span class="muted" style="font-size:12px">🕓 ' + d.unap + ' نتيجة لسه مستنية اعتمادك</span>' : '') +
+        '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px"><button class="btn ' + (!ce.pf ? 'g' : 'l') + '" style="width:auto;padding:3px 9px;font-size:12px" onclick="ce.pf=\'\';renderEval()">الكل</button>' +
+        Object.keys(kinds).map(function (k) { return '<button class="btn ' + (ce.pf === k ? 'g' : 'l') + '" style="width:auto;padding:3px 9px;font-size:12px" onclick="ce.pf=\'' + esc(k) + '\';renderEval()">' + esc(k) + ' ' + kinds[k] + '</button>'; }).join('') + '</div></div>';
+      var L = pr.filter(function (p) { return !ce.pf || p.kind === ce.pf; });
+      h += '<div class="card" style="padding:0">' + (L.map(function (p) { return '<div style="padding:7px 12px;border-bottom:1px solid #eef1f4;border-right:4px solid ' + col[p.lvl] + '">' + ic[p.lvl] + ' <b>' + esc(p.kind) + '</b> — ' + esc(p.client) + (p.site ? ' <span class="muted">(' + esc(p.site) + ')</span>' : '') +
+        '<br><span style="font-size:13px">' + esc(p.msg) + '</span><br><span class="muted" style="font-size:11px">صب ' + esc(p.pour) + (p.crushed ? ' · كسر ' + esc(p.crushed) : '') + ' · ' + p.age + ' يوم · جهد ' + esc(p.grade || '؟') + '</span></div>'; }).join('') || '<p class="center" style="padding:12px;color:#27ae60">✅ مفيش مشاكل</p>') + '</div>';
+    } else if (ce.tab === 'grade') {
+      h += '<div style="display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 8px">' + d.grades.map(function (g) { return '<button class="btn ' + (ce.g === g.key ? 'g' : 'l') + '" style="width:auto;padding:5px 12px" onclick="ce.g=\'' + esc(g.key) + '\';renderEval()">' + esc(g.key) + ' <span style="font-size:11px">(28ي ' + g.r28.length + ' · 7ي ' + g.r7.length + ')</span></button>'; }).join('') + '</div>';
+      var g = d.grades.filter(function (x) { return x.key === ce.g; })[0];
+      if (!g) h += '<p class="muted center">مفيش نتايج في الفترة دي</p>';
+      else {
+        h += '<div class="card" style="padding:8px 10px"><b>جهد ' + esc(g.fc) + ' كجم/سم² · ' + esc(g.cement) + ' كجم أسمنت</b><div style="margin-top:6px">' + ceStats(g) + '</div>' + ceChart(g) + '</div>';
+        h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold;background:#eaf6ee">28 يوم (' + g.r28.length + ')</div>' + ceTable(g.r28, g.fc, true) + '</div>';
+        h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold;background:#fff4e5">7 أيام (' + g.r7.length + ')</div>' + ceTable(g.r7, g.fc, false) + '</div>';
+        if (g.oth.length) h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold">أعمار تانية (' + g.oth.length + ')</div>' + ceTable(g.oth, g.fc, false) + '</div>';
+      }
+    } else {
+      h += ceScore(d.techs || [], '👷 تقييم الفنيين (28 يوم)') + ceScore(d.ctypes || [], '🏭 نوع الأسمنت والإضافة (28 يوم)');
+      if (!(d.techs || []).length) h += '<p class="muted center">مفيش نتايج 28 يوم في الفترة دي.</p>';
+    }
+  }
+  h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="ceLoad()">🔄 تحديث</button><button class="btn l" onclick="view=\'cubes\';renderCubes()">رجوع</button></div>';
+  document.getElementById('app').innerHTML = h;
 }
 // ===================== الإدارة (عرض بس): نتايج المكعبات المعتمدة =====================
 var vw = { from: '', to: '', client: '', d: null, busy: false };
@@ -2926,7 +3063,7 @@ function renderSup() {
           sec('⚙️ الإدارة', '<button class="btn l" style="width:100%;background:#e3f1e6" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات · الأسمنت</button>') +
           '<p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
       if (!cbAt || Date.now() - cbAt > 300000) { cbAt = Date.now(); setTimeout(cbCount, 400); }
-      document.getElementById('app').innerHTML = body + mgrNav();
+      document.getElementById('app').innerHTML = cubeAlHtml() + body + mgrNav();
       return;
     }
     h = dashCard() + sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn + '<div style="height:6px"></div><div class="g2" style="gap:6px"><button class="btn l" onclick="exOpen()">🚛 العربيات والورشة</button><button class="btn l" onclick="pmOpen()">🏗 نقل المضخات</button></div>');
@@ -2946,7 +3083,9 @@ function renderSup() {
   var lt = (S.late || []);
   if (lt.length) h = '<div class="card" style="border:2px solid #e67e22;background:#fff8ef"><b>🚚 عربيات خرجت ومحدش سجّل وصولها:</b>' + lt.map(function (e) {
     return '<div style="padding:5px 0;border-bottom:1px solid #f3d9b5"><b>' + esc(e.truck) + '</b> خرجت ' + esc(e.exit) + ' لـ ' + esc(e.client) + (e.site ? ' (' + esc(e.site) + ')' : '') + ' — من <b>' + esc(e.mins) + ' دقيقة</b>' +
-      '<br><span class="muted" style="font-size:13px">' + (e.tech ? 'الفني: ' + esc(e.tech) + ' · ' : '') + 'خرّجها: ' + esc(e.by || '') + '</span></div>';
+      '<br><span class="muted" style="font-size:13px">' + (e.tech ? 'الفني: ' + esc(e.tech) + ' · ' : '') + 'خرّجها: ' + esc(e.by || '') + '</span>' +
+      (e.next ? '<div style="margin-top:4px;padding:6px;border-radius:6px;background:#fdecea;color:#922b21;font-size:14px">⚠️ <b>نفس العربية</b> اتسجلها خروج تاني <b>' + esc(e.next.exit) + '</b> لـ ' + esc(e.next.client) + (e.next.status ? ' (' + esc(e.next.status) + ')' : '') + ' — ' + (e.next.same ? '<b>غالباً ده نفس الدور ومكرر، أو وقت الخروج ده غلط (راجع البون)</b>' : 'راجع: يمكن وقت الخروج ده غلط') +
+        (S.role === 'sup' && !S.guest ? '<div style="margin-top:4px"><button class="btn l mini" style="width:auto" onclick="editDispatch(\'' + e.id + '\')">✏️ افتح الخروج ده (صحّح الوقت أو الغيه)</button></div>' : '') + '</div>' : '') + '</div>';
   }).join('') + '<div class="muted" style="margin-top:4px">الفني اتبلّغ كمان. لو العربية عطلت أو راحت مكان تاني عدّلها من الخروج.</div></div>' + h;
   var ti = (S.tiss || []);
   if (ti.length) h = '<div class="card" style="border:2px solid #c0392b;background:#fdf2f2"><b>✏️ فنيين عندهم حاجة محتاجة تتراجع:</b>' + (S.mgr && !S.guest ? ' <button class="btn l mini" style="width:auto;padding:3px 10px" onclick="ackClear(0)">🗑 إلغاء الكل</button>' : '') + ti.map(function (e) {
@@ -3021,7 +3160,7 @@ function renderSup() {
     (S.plantUrl ? '<div class="g2" style="padding:6px 10px 0">' + prnBtn(urlFor(S.plantUrl, 'plant', pdD).replace('?plant=', '?prodrep='), 'الإنتاجية ' + pdD.slice(5)) + prnBtn(urlFor(S.plantUrl, 'plant', pdD).replace('?plant=', '?prod='), 'QC-F-25 ' + pdD.slice(5)) + '</div>' +
       '<div style="padding:6px 10px 0">' + prnBtn(urlFor(S.plantUrl, 'plant', pdD).replace('?plant=', '?dayall='), 'كل تقارير ' + (pdOld ? 'يوم ' + pdD.slice(5) : 'النهارده') + ' (طباعة مرة واحدة)').replace('class="btn l"', 'class="btn g" style="display:block;text-align:center;text-decoration:none"') + '</div>' : '') +
     '<p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
-  document.getElementById('app').innerHTML = h + (S.mgr ? mgrNav() : '');
+  document.getElementById('app').innerHTML = (S.mgr ? cubeAlHtml() : '') + h + (S.mgr ? mgrNav() : '');
 }
 /** لوحة «الوضع الحالي» فوق شاشة المدير: الخلطات الشغالة + السايلوهات + الإضافات */
 var dashAt = 0;
@@ -3499,6 +3638,11 @@ function saveDispatch() { if (gNo()) return;
   if (f.sadm_l !== '' && f.sadm_l != null) f.sadm_l = Number(String(f.sadm_l).replace(',', '.')) || '';
   if (f.sadm_l && !f.sadm_t) return toast('اختار نوع إضافة الموقع');
   f.sampler = String(f.sampler || '').replace(/\s+/g, ' ').trim();
+  if (!f.cancelled && !f._twoOk) {   // 🔁 نفس العربية لسه «في الطريق» من خروج قبل كده النهارده = يمكن نفس الدور متسجل مرتين
+    var tk0 = function (t) { return String(t || '').toUpperCase().replace(/\s+/g, ''); }, srvL = (S.dispToday || []).concat((S.dispDay && S.dispDay.items) || []);
+    var open0 = srvL.filter(function (x) { return x.id !== f.id && !x.cancelled && tk0(x.truck) === tk0(f.truck) && x.status === 'في الطريق' && (x.date || today()) === (f.date || today()); })[0];
+    if (open0 && !confirm('⚠️ ' + f.truck + ' لسه «في الطريق» من خروج ' + (open0.exit || '') + ' لـ ' + (open0.client || '') + ' ومحدش سجّل وصولها.\n\nده خروج جديد فعلاً؟\n(لو ده نفس الدور ووقت الخروج الأول كان غلط، دوس «إلغاء» وصحّح الخروج القديم بوقت البون بدل ما تسجّل واحد جديد)')) return;
+  }
   if (+f.samples > 0 && !f.sampler) return toast('اكتب اسم اللي أخد العينة');
   if (f.sampler) { S.samplers = [f.sampler].concat((S.samplers || []).filter(function (x) { return x !== f.sampler; })).slice(0, 15); }
   if (f.notech && f.method === 'مضخة' && !f.pump) return toast('اختار المضخة');
@@ -3720,7 +3864,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v248', updShown = false;
+var APP_V = 'site-sheet-v252', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
