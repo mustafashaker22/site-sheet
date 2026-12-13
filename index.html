@@ -1090,6 +1090,12 @@ function renderReport() {
     var st = r.diverted ? '<span class="badge y">اتحولت</span>' : r.end ? '<span class="badge g">✓ خلصت</span>' : r.start ? '<span class="badge g">▶ بتصب</span>' : r.arrival ? '<span class="badge">⏳ ' + since(r.arrival) + ' د</span>' : '';
     // أحداث بعد العربية اللي قبلها
     var dupW = dupWarn(d.rows, i) + (lateMin(r) ? '<div style="margin:2px 0">' + lateTag(r) + '</div>' : '');
+    if (r.diverted && !expandedRows.has(r)) {   // 🔀 اتحولت: سطر صغير من غير أوقات (مش بتاعته)
+      html += '<div class="card" style="padding:6px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:#fffbea;opacity:.85"><div style="font-size:14px">🔀 <b>' + esc(r.truck || '') + '</b> اتحولت' + (r.divert_to ? ' لـ <b>' + esc(r.divert_to) + '</b>' : '') + (r.divert_at ? ' · ' + esc(r.divert_at) : '') + ' <span class="muted" style="font-size:12px">(مش محسوبة عليك)</span></div>' +
+        '<button class="btn l mini" style="width:auto" onclick="expandedRows.add(cur.data.rows[' + i + ']);renderReport()">' + (ro ? '👁' : '✏️') + '</button></div>';
+      d.events.forEach(function (e, j) { if (+e.after_row === i + 1) html += evCard(e, j, ro); });
+      return;
+    }
     if (r.end && !r.diverted && !expandedRows.has(r) && !dupW) {
       html += '<div' + (i === d.rows.length - 1 ? ' id="lastRow"' : '') + ' class="card done" style="padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px"><div><b>✓ ' + (i + 1) + ' · ' + esc(r.truck || '؟') + '</b> · ' + esc(r.qty_m3 || '') + ' م³ · <span class="muted">' +
         esc(r.exit || '--') + ' ← ' + esc(r.arrival || '--') + ' ← ' + esc(r.start || '--') + ' ← ' + esc(r.end) + (r.slump != null ? ' · هبوط ' + esc(r.slump) : '') + '</span></div>' +
@@ -1118,7 +1124,7 @@ function renderReport() {
     [['', '—'], ['done', 'تم'], ['not_done', 'لم يتم'], ['poor', 'ليس بصورة جيدة'], ['other', 'أخرى']].map(function (o) { return '<option value="' + o[0] + '"' + ((f.vibrator || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
     fld('footer.returned_concrete', 'خرسانة راجعة', f.returned_concrete, dis2) + fld('footer.waste_estimate', 'الهالك التقديري', f.waste_estimate, dis2) + '</div>' +
     '<div style="margin-top:8px"><label>أي مشاكل حدثت بالموقع أثناء الصب</label><textarea rows="2" data-p="footer.problems_text" oninput="setP(this)"' + dis2 + '>' + esc(f.problems_text) + '</textarea></div>' +
-    '<p class="muted">إجمالي اللي اتصب: <b>' + total + ' م³</b>' + (h.qty_required_m3 ? ' من ' + esc(h.qty_required_m3) : '') + ' · ' + d.rows.length + ' عربية</p>' + byElement() + '</div>';
+    '<p class="muted">إجمالي اللي اتصب: <b>' + total + ' م³</b>' + (h.qty_required_m3 ? ' من ' + esc(h.qty_required_m3) : '') + ' · ' + d.rows.filter(function (r) { return !r.diverted; }).length + ' عربية' + (d.rows.some(function (r) { return r.diverted; }) ? ' (+ ' + d.rows.filter(function (r) { return r.diverted; }).length + ' اتحولت)' : '') + '</p>' + byElement() + '</div>';
   if (cur.mgrSid) html += '<div class="bar"><button class="btn l" style="width:35%" onclick="var s=cur.mgrSid;delete S.reports[cur.id];cur=null;viewPour(s)">✕ رجوع من غير حفظ</button><button class="btn g" onclick="mgrSavePour()">💾 حفظ التعديل</button></div>';
   else html += '<div class="bar"><button class="btn l" style="width:35%" onclick="goHome()">🏠 الرئيسية</button>' +
     (ro ? '' : '<button class="btn l" style="width:30%" onclick="handOver()">🔁 تسليم</button><button class="btn g" onclick="openSig()">✍️ إنهاء الصبة</button>') + '</div>';
@@ -1472,6 +1478,7 @@ function newProd() {
   var last = (S.prod || [])[S.prod ? S.prod.length - 1 : 0] || {};
   var sm = (S.silos || {})[last.silo] || {};
   prodForm = { id: uid(), ts: Date.now(), date: today(), time: nowHM(), adj: 0, client: '', site: '', mix: '', cement_type: sm.cement_type || last.cement_type || '', silo: (S.curSilo && S.curSilo.s) || last.silo || '', source: sm.source || last.source || '', s_station: '', s_site: '', note: '' };
+  if (!prodForm.admix_type) { var lt = (S.prod || []).concat(S.prodToday || []).filter(function (x) { return String(x.admix_type || '').trim(); }).pop(); if (lt) prodForm.admix_type = lt.admix_type; }   // نوع الإضافة = آخر نوع اتكتب
   renderProd();
 }
 function newAdj(pid, asNew) {   // asNew: التعديلات التلاتة خلصت = سطر جديد للعميل بآخر أرقام
@@ -1548,6 +1555,7 @@ function saveProdForm() { if (gNo()) return;
   if (!+f.adj && !String(f.cement_type || '').trim()) return toast('اكتب نوع الأسمنت');
   if (f.admix_type && Object.keys(S.admTypes || {}).length && !(S.admTypes || {})[String(f.admix_type).trim()]) return toast('⚠️ نوع الإضافة «' + f.admix_type + '» مش موجود — اختار من القايمة');
   if (+f.admix2 && !String(f.admix2_type || '').trim()) return toast('اختار نوع الإضافة التانية');
+  if (+f.admix > 0 && !String(f.admix_type || '').trim()) return toast('⚠️ اختار نوع الإضافة — من غيره المكعبات واستهلاك الإضافات مش هيتحسبوا صح');
   var chk = [['water', 'المية', 140, 230, 'كجم/م³'], ['admix', 'الإضافة', 2, 14, 'كجم/م³'], ['cement', 'الأسمنت', 150, 550, 'كجم/م³'], ['sand', 'الرمل', 400, 1100, 'كجم/م³'], ['agg1', 'سن 1', 0, 1200, 'كجم/م³'], ['agg2', 'سن 2', 0, 1200, 'كجم/م³']].filter(function (c) { var v = f[c[0]]; return v !== '' && v != null && !isNaN(+v) && (+v < c[2] || +v > c[3]); });
   if (chk.length && !confirm('⚠️ راجع الأرقام دي — شكلها غلط في الكتابة:\n\n' + chk.map(function (c) { return '• ' + c[1] + ' = ' + f[c[0]] + ' ' + c[4] + ' (الطبيعي من ' + c[2] + ' لـ ' + c[3] + ')'; }).join('\n') + '\n\nلو متأكد دوس OK')) return;   // زي 1180 بدل 180
   if (f.admix2_type && !+f.admix2) { f.admix2_type = ''; f.admix2 = ''; }
@@ -3707,7 +3715,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v244', updShown = false;
+var APP_V = 'site-sheet-v246', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
