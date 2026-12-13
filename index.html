@@ -2851,7 +2851,7 @@ function renderSilo() {
 }
 function newSilo(kind) {
   var st = (S.siloSt || [])[0];
-  siloForm = { id: uid(), ts: Date.now(), kind: kind, date: today(), time: nowHM(), silo: st ? st.silo : '', type: '', source: '', tons: '', bill: '', note: '' };
+  siloForm = { id: uid(), ts: Date.now(), kind: kind, date: today(), time: nowHM(), silo: kind === 'استلام' ? '' : st ? st.silo : '', type: '', source: '', tons: '', bill: '', note: '' };
   renderSilo();
 }
 function renderSiloForm() {
@@ -2860,7 +2860,9 @@ function renderSiloForm() {
   var types = {}, srcs = {}; (S.siloSt || []).forEach(function (s) { s.layers.forEach(function (l) { if (l.type) types[l.type] = 1; if (l.source) srcs[l.source] = 1; }); });
   var h = '<div class="card"><h3>' + (jard ? '📏 جرد / تصحيح رصيد' : '🚛 استلام أسمنت') + '</h3>' +
     (jard ? '<p class="muted">اكتب الموجود فعلاً في السايلو بالطن (من المقياس أو بعد ما يفضى = 0). التطبيق بيظبط الحساب على الرقم ده.</p>' : '') +
-    '<div class="g2"><div><label>السايلو</label><input list="silosF" value="' + esc(f.silo) + '" oninput="siloForm.silo=this.value.trim()"><datalist id="silosF">' + siloNames().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
+    '<label>السايلو</label><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + siloNames().map(function (x) { var on = String(f.silo) === String(x);   // 🛢 أزرار السايلوهات بدل الكتابة
+      return '<button class="btn ' + (on ? 'g' : 'l') + '" style="width:auto;min-width:64px;padding:10px 12px;font-size:16px" data-s="' + esc(x) + '" onclick="siloForm.silo=this.dataset.s;renderSilo()">' + (on ? '✓ ' : '') + 'سايلو ' + esc(x) + '</button>'; }).join('') + '</div>' +
+    '<div class="g2"><div><label>اختيار السايلو</label><div style="padding:10px 4px;font-weight:bold">' + (f.silo ? 'سايلو ' + esc(f.silo) : '<span style="color:#c0392b">اختار من فوق</span>') + '</div></div>' +
     inp('tons', jard ? 'الموجود فعلاً (طن)' : 'الكمية (طن)', 'inputmode="decimal"') +
     '<div><label>المصنع</label><select onchange="siloForm.source=this.value">' + csrcOpts(f.source) + '</select></div>' +
     '<div><label>نوع الأسمنت</label><select onchange="siloForm.type=this.value">' + ctypeOpts(f.type) + '</select></div>' +
@@ -2870,8 +2872,11 @@ function renderSiloForm() {
   document.getElementById('app').innerHTML = h;
 }
 function saveSiloForm() { if (gNo()) return;
-  var f = siloForm, t = Number(String(f.tons).replace(',', '.'));
+  var dg = function (v) { return String(v == null ? '' : v).replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); }); };
+  var f = siloForm; f.silo = dg(f.silo).trim(); f.tons = dg(f.tons);
+  var t = Number(String(f.tons).replace(',', '.'));
   if (!f.silo) return toast('اكتب رقم السايلو');
+  if (f.kind === 'استلام' && t > 100) { if (t >= 1000 && confirm('⚖️ ' + t + ' كتير على عربية أسمنت — قصدك ' + (t / 1000) + ' طن؟ (OK = يتسجل ' + (t / 1000) + ' طن)')) { t = t / 1000; } else if (t < 1000 || !confirm('تسجّل ' + t + ' طن زي ما هي؟')) return; }
   if (isNaN(t) || String(f.tons).trim() === '' || t < 0) return toast('اكتب الكمية بالطن');
   if (f.kind === 'استلام' && (!t || !f.source)) return toast('اكتب الكمية والمصنع');
   f.tons = t; S.siloQ = S.siloQ || []; S.siloQ.push(f);
@@ -3715,7 +3720,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v246', updShown = false;
+var APP_V = 'site-sheet-v248', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
