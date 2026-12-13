@@ -1424,10 +1424,12 @@ function renderProd() {
       adjs.map(function (a) { return '<br><span class="muted">↳ تعديل ' + a.adj + ' (' + esc(a.time || '') + '): مية ' + esc(a.water) + ' · إضافة ' + esc(a.admix) + (a.note ? ' · ' + esc(a.note) : '') + '</span>'; }).join('') +
       '</div>' + (adjs.length < 3 ? '<button class="btn l mini" onclick="newAdj(\'' + m.id + '\')">✏️ تعديل</button>' : '<button class="btn l mini" onclick="newAdj(\'' + m.id + '\', 1)" title="التعديلات التلاتة خلصت">📄 سطر جديد للعميل</button>') + '</div></div>';
   }).join('') || '<p class="center muted" style="padding:20px">مفيش خلطات اتسجلت النهارده</p>') + '</div>';
+  if (mains.length && S.role === 'sup' && !S.guest) h += '<div style="padding:10px 10px 0"><button class="btn l" style="width:100%" onclick="oldProd(today())">✏️ تصحيح خلطات النهارده (الخلطة / المية / الإضافة)</button></div>';
+  if (prodOld && prodOld.date === today()) h += oldProdHtml();
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="view=\'home\';render()">رجوع</button>' +
     (S.prodUrl ? '<a class="btn l" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(S.prodUrl) + '">🖨 سجل النهارده</a>' : '<span></span>') + '</div><div style="padding:6px 10px 0">' + xlsxBtn('prod', '', 'Excel سجل النهارده') + '</div>';
   h += oldDay('prod', 'سجل QC-F-25 ليوم قديم', function (d) { return prnBtn(S.prodUrl && prodUrlFor(d)) + xlsxBtn('prod', d, 'Excel') +
-    (S.role === 'sup' && !S.guest ? '<button class="btn l" style="grid-column:1/-1" onclick="oldProd(\'' + d + '\')">✏️ تعديل خلطات اليوم ده (المية / الإضافة / النوع)</button>' : ''); });
+    (S.role === 'sup' && !S.guest ? '<button class="btn l" style="grid-column:1/-1" onclick="oldProd(\'' + d + '\')">✏️ تعديل خلطات اليوم ده (الخلطة / المية / الإضافة)</button>' : ''); });
   if (prodOld && prodOld.date === (oldD.prod || yday())) h += oldProdHtml();
   document.getElementById('app').innerHTML = h;
 }
@@ -1444,6 +1446,7 @@ function oldProdHtml() {
     (R.length ? R.slice().sort(function (a, b) { return String(a.client + a.time).localeCompare(String(b.client + b.time)); }).map(function (o) {
       return '<div style="border-top:1px solid #eee;padding:6px 0"><b>' + esc(o.client) + '</b>' + (o.site ? ' — ' + esc(o.site) : '') + (+o.adj ? ' <span class="muted">(تعديل ' + o.adj + ')</span>' : '') +
         '<br><span class="muted">' + esc(o.mix || '') + ' · ' + esc(o.time || '') + ' · جرعة ' + esc(o.admix || '') + (o.admix2 ? ' + ' + esc(o.admix2) : '') + '</span>' +
+        (+o.adj ? '' : '<div style="margin-top:4px"><label style="font-size:12px">الخلطة</label><select onchange="oldProdSet(\'' + o.id + '\',\'mix\',this.value)">' + (S.mixes || []).map(function (x) { return '<option value="' + esc(x.code) + '"' + (String(x.code) === String(o.mix) ? ' selected' : '') + '>' + esc(x.code + ' — جهد ' + x.grade + ' / ' + x.cement) + '</option>'; }).join('') + '</select></div>') +
         '<div class="g2" style="gap:6px;margin-top:4px"><div><label style="font-size:12px">نوع الإضافة</label><select onchange="oldProdSet(\'' + o.id + '\',\'admix_type\',this.value)">' + opt(String(o.admix_type || '')) + '</select></div>' +
         (o.admix2 ? '<div><label style="font-size:12px">الإضافة التانية</label><select onchange="oldProdSet(\'' + o.id + '\',\'admix2_type\',this.value)">' + opt(String(o.admix2_type || '')) + '</select></div>' : '<div></div>') + '</div>' +
         '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px">' + [['water', 'المية', 140, 230], ['admix', 'الإضافة كجم', 2, 14], ['cement', 'الأسمنت', 150, 550], ['sand', 'الرمل', 400, 1100], ['agg1', 'سن 1', 0, 1200], ['agg2', 'سن 2', 0, 1200]].map(function (c) { var v = o[c[0]], bad = v !== '' && v != null && !isNaN(+v) && (+v < c[2] || +v > c[3]);
@@ -1451,8 +1454,22 @@ function oldProdHtml() {
     }).join('') : '<p class="muted center">مفيش خلطات في اليوم ده</p>') +
     '<button class="btn l" style="margin-top:8px" onclick="prodOld=null;renderProd()">قفل</button></div>';
 }
+/** 🔄 تغيير خلطة سطر QC-F-25 (والتعديلات اللي تحته): الجهد والأسمنت والرمل والسن بيتاخدوا من الخلطة الجديدة، والمية والإضافة زي ما هما */
+function oldProdMix(o, v) {
+  var m = mixBy(v); if (!m || String(o.mix) === String(v)) return renderProd();
+  var old = mixBy(String(o.mix)) || {}, kids = (prodOld.rows || []).filter(function (x) { return x.parent === o.id; });
+  if (!confirm('تغيّر خلطة ' + o.client + ' (' + (o.time || '') + ')\nمن ' + (old.grade ? old.grade + '/' + old.cement : o.mix) + ' لـ ' + m.grade + '/' + m.cement + '؟\n\nالأسمنت ' + (o.cement || '—') + ' ← ' + m.cement + ' · الرمل ' + (o.sand || '—') + ' ← ' + m.sand + ' · سن1 ' + (o.agg1 || '—') + ' ← ' + m.agg1 + ' · سن2 ' + (o.agg2 || '—') + ' ← ' + m.agg2 + '\nالمية والإضافة زي ما هما' + (kids.length ? '\n(و' + kids.length + ' تعديل تحتها)' : ''))) return renderProd();
+  var items = [o].concat(kids).map(function (x) { var it = JSON.parse(JSON.stringify(x)); it.mix = String(v); ['grade', 'cement', 'sand', 'agg1', 'agg2'].forEach(function (f) { if (m[f] !== undefined && m[f] !== '') it[f] = m[f]; });
+    it.note = (it.note ? it.note + ' · ' : '') + '✏️ الخلطة اتغيرت من ' + (old.grade ? old.grade + '/' + old.cement : x.mix) + ' (' + S.name + ')'; it.ts = Date.now(); delete it.synced; return it; });
+  api({ action: 'prod', code: S.code, items: items, day: prodOld.date }).then(function (r) {
+    if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || ''));
+    if (r.locked && r.locked.length) { toast('🕓 اليوم ده اتقفل — التعديل اتبعت للمدير يوافق عليه'); return; }
+    prodOld.rows = r.day || prodOld.rows; if (prodOld.date === today()) S.prodToday = (r.today || S.prodToday); save(); toast('✅ الخلطة اتغيرت — الإنتاجية والمكعبات هتتحدث'); renderProd();
+  }).catch(function () { toast('مشكلة في النت'); });
+}
 function oldProdSet(id, k, v) {
   var o = (prodOld.rows || []).filter(function (x) { return x.id === id; })[0]; if (!o || o[k] === v) return;
+  if (k === 'mix') return oldProdMix(o, v);
   var LB = { admix_type: 'نوع الإضافة', admix2_type: 'نوع الإضافة التانية', water: 'المية', admix: 'جرعة الإضافة', cement: 'الأسمنت', sand: 'الرمل', agg1: 'سن 1', agg2: 'سن 2' };
   if (/^(water|admix|cement|sand|agg1|agg2)$/.test(k)) { if (v === '' || isNaN(+v) || +v < 0) { toast('اكتب رقم'); return renderProd(); } v = +v; if (+o[k] === v) return; }
   if (!confirm('تغيّر ' + (LB[k] || k) + ' لـ ' + o.client + ' (' + (o.time || '') + (+o.adj ? ' · تعديل ' + o.adj : '') + ') من «' + (o[k] === '' || o[k] == null ? '—' : o[k]) + '» لـ «' + (v === '' ? '—' : v) + '»؟')) return renderProd();
@@ -1562,6 +1579,12 @@ function saveProdForm() { if (gNo()) return;
   if (+f.admix > 0 && !String(f.admix_type || '').trim()) return toast('⚠️ اختار نوع الإضافة — من غيره المكعبات واستهلاك الإضافات مش هيتحسبوا صح');
   var chk = [['water', 'المية', 140, 230, 'كجم/م³'], ['admix', 'الإضافة', 2, 14, 'كجم/م³'], ['cement', 'الأسمنت', 150, 550, 'كجم/م³'], ['sand', 'الرمل', 400, 1100, 'كجم/م³'], ['agg1', 'سن 1', 0, 1200, 'كجم/م³'], ['agg2', 'سن 2', 0, 1200, 'كجم/م³']].filter(function (c) { var v = f[c[0]]; return v !== '' && v != null && !isNaN(+v) && (+v < c[2] || +v > c[3]); });
   if (chk.length && !confirm('⚠️ راجع الأرقام دي — شكلها غلط في الكتابة:\n\n' + chk.map(function (c) { return '• ' + c[1] + ' = ' + f[c[0]] + ' ' + c[4] + ' (الطبيعي من ' + c[2] + ' لـ ' + c[3] + ')'; }).join('\n') + '\n\nلو متأكد دوس OK')) return;   // زي 1180 بدل 180
+  if (!+f.adj) { var nm = function (x) { return String(x || '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim(); };
+    var dd = (S.dispToday || []).concat(S.disp || []).filter(function (d) { return d && d.date === today() && nm(d.client) === nm(f.client) && (!f.site || !d.site || nm(d.site) === nm(f.site)) && d.status !== 'ملغي' && d.grade; })
+      .sort(function (a, b) { return String(a.exit || '').localeCompare(String(b.exit || '')); }), gs = {};
+    dd.forEach(function (d) { gs[String(d.grade)] = 1; });
+    if (dd.length && !gs[String(f.mix)]) { var mm = mixBy(f.mix) || {}, dg = Object.keys(gs).map(function (g) { var x = mixBy(g); return x ? x.grade + '/' + x.cement : g; }).join(' و ');
+      if (!confirm('⚠️ الخلطة اللي اخترتها ' + (mm.grade ? mm.grade + '/' + mm.cement : f.mix) + '\nبس خروج «' + f.client + '» النهارده مكتوب جهد ' + dg + '\n\nمتأكد إن الخلطة صح؟ (لو غلط دوس Cancel وغيّرها)')) return; } }
   if (f.admix2_type && !+f.admix2) { f.admix2_type = ''; f.admix2 = ''; }
   delete f._adm2; f.badT = 0;
   if (!+f.adj && f.silo) { S.silos = S.silos || {}; S.silos[String(f.silo).trim()] = { cement_type: f.cement_type, source: f.source }; }
@@ -1954,6 +1977,168 @@ function cubeAlHtml() {
     '<div style="padding:6px 10px;display:flex;gap:6px"><button class="btn l" style="flex:1;padding:6px" onclick="ce.tab=\'prob\';ce.d=null;view=\'cbeval\';ceLoad()">📊 كل المشاكل</button>' +
     (window.Notification && Notification.permission === 'default' ? '<button class="btn l" style="flex:1;padding:6px" onclick="askNotif()">🔔 فعّل الإشعار</button>' : '') + '</div></div>';
 }
+// ===================== 📥 تصدير ملف الـ EVALUATION (نفس القالب: الجرافات والمعادلات زي ما هي) =====================
+var EVX = {
+  NS: 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+  MON: ['يناير', 'فبراير', 'مارس', 'ابريل', 'مايو', 'يونيو', 'يوليو', 'اغسطس', 'سبتمبر', 'اكتوبر', 'نوفمبر', 'ديسمبر'],
+  MRX: /(يناير|فبراير|مارس|[اإأ]بريل|مايو|يونيو|يوليو|[اأ]غسطس|سبتمبر|[اأ]كتوبر|نوفمبر|ديسمبر|20\d\d)/,
+  crcT: null,
+  crc: function (b) { var t = EVX.crcT; if (!t) { t = EVX.crcT = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
+    var c2 = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c2 = t[(c2 ^ b[i]) & 255] ^ (c2 >>> 8); return (c2 ^ 0xFFFFFFFF) >>> 0; },
+  pipe: function (u8, s) { return new Response(new Blob([u8]).stream().pipeThrough(s)).arrayBuffer().then(function (b) { return new Uint8Array(b); }); },
+  unzip: function (u8) {
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), e = u8.length - 22;
+    while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) return Promise.reject(new Error('الملف مش xlsx'));
+    var n = dv.getUint16(e + 10, true), p = dv.getUint32(e + 16, true), list = [], dec = new TextDecoder();
+    for (var i = 0; i < n; i++) {
+      var meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      var name = dec.decode(u8.subarray(p + 46, p + 46 + nl)), ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+      list.push({ name: name, meth: meth, raw: u8.subarray(ds, ds + csz) }); p += 46 + nl + xl + cl;
+    }
+    return Promise.all(list.map(function (f) { return f.meth === 0 ? Promise.resolve(f.raw.slice()) : EVX.pipe(f.raw, new DecompressionStream('deflate-raw')); }))
+      .then(function (ds) { return list.map(function (f, i) { return { name: f.name, data: ds[i] }; }); });
+  },
+  zip: function (files) {
+    var enc = new TextEncoder();
+    return Promise.all(files.map(function (f) { return EVX.pipe(f.data, new CompressionStream('deflate-raw')); })).then(function (cs) {
+      var parts = [], cen = [], off = 0, u16 = function (v) { return [v & 255, (v >>> 8) & 255]; }, u32 = function (v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; };
+      files.forEach(function (f, i) { var nm = enc.encode(f.name), d = cs[i], crc = EVX.crc(f.data);
+        var loc = [].concat([0x50, 0x4b, 3, 4], u16(20), u16(0x0800), u16(8), u16(0), u16(0x21), u32(crc), u32(d.length), u32(f.data.length), u16(nm.length), u16(0));
+        parts.push(new Uint8Array(loc), nm, d); cen.push({ nm: nm, crc: crc, c: d.length, u: f.data.length, off: off }); off += loc.length + nm.length + d.length; });
+      var cs0 = off;
+      cen.forEach(function (c) { var h = [].concat([0x50, 0x4b, 1, 2], u16(20), u16(20), u16(0x0800), u16(8), u16(0), u16(0x21), u32(c.crc), u32(c.c), u32(c.u), u16(c.nm.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(c.off));
+        parts.push(new Uint8Array(h), c.nm); off += h.length + c.nm.length; });
+      parts.push(new Uint8Array([].concat([0x50, 0x4b, 5, 6], u16(0), u16(0), u16(cen.length), u16(cen.length), u32(off - cs0), u32(cs0), u16(0))));
+      var out = new Uint8Array(off + 22), o = 0; parts.forEach(function (x) { out.set(x, o); o += x.length; }); return out;
+    });
+  },
+  colN: function (s) { var n = 0; for (var i = 0; i < s.length; i++) n = n * 26 + s.charCodeAt(i) - 64; return n; },
+  colS: function (n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; },
+  ref: function (r) { var m = /^([A-Z]+)(\d+)$/.exec(r); return { c: m[1], r: +m[2] }; },
+  // نقل معادلة مشتركة (shared) من خلية الأصل لخلية تانية
+  shiftF: function (f, dr, dc) { return f.replace(/(^|[^A-Za-z_'!\d])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])/g, function (m, pre, a, col, b, row) {
+    return pre + a + (a ? col : EVX.colS(EVX.colN(col) + dc)) + b + (b ? row : (+row + dr)); }); },
+  // مدّ النطاقات (زي H8:H46) لحد آخر صف بيانات
+  ext: function (t, stats, last) { return t.replace(/(\$?[A-Z]{1,3}\$?)(\d+):(\$?[A-Z]{1,3}\$?)(\d+)/g, function (m, a, r1, b, r2) { r1 = +r1; r2 = +r2;
+    return r1 <= 17 && r2 >= 8 && r2 < stats && r2 !== last ? a + r1 + ':' + b + last : m; }); },
+  build: function (tplB64, month, grades) {
+    var bin = atob(tplB64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return EVX.unzip(u8).then(function (files) {
+      var F = {}, dec = new TextDecoder(), enc = new TextEncoder(), rep = { sheets: [], skipped: [], fixes: [] };
+      files.forEach(function (f) { F[f.name] = f; });
+      var txt = function (n) { return dec.decode(F[n].data); }, put = function (n, s) { F[n].data = enc.encode(s); };
+      var parse = function (n) { return new DOMParser().parseFromString(txt(n), 'application/xml'); };
+      var ser = function (d) { var s = new XMLSerializer().serializeToString(d); return /^<\?xml/.test(s) ? s : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + s; };
+      var NS = EVX.NS, sst = [];
+      if (F['xl/sharedStrings.xml']) { var sd0 = parse('xl/sharedStrings.xml'); sst = [].map.call(sd0.getElementsByTagNameNS(NS, 'si'), function (si) { return [].map.call(si.getElementsByTagNameNS(NS, 't'), function (t) { return t.textContent; }).join(''); }); }
+      var wb = txt('xl/workbook.xml'), rels = txt('xl/_rels/workbook.xml.rels'), rmap = {}, paths = {};
+      rels.replace(/<Relationship [^>]*>/g, function (r) { var id = /Id="([^"]+)"/.exec(r), tg = /Target="([^"]+)"/.exec(r); if (id && tg) rmap[id[1]] = tg[1]; return r; });
+      wb.replace(/<sheet [^>]*>/g, function (s) { var nm = /name="([^"]+)"/.exec(s), id = /r:id="([^"]+)"/.exec(s); if (nm && id) { var t = rmap[id[1]].replace(/^\//, ''); paths[nm[1].replace(/&amp;/g, '&')] = /^xl\//.test(t) ? t : 'xl/' + t; } return s; });
+      var lab = EVX.MON[+month.slice(5, 7) - 1] + ' ' + month.slice(0, 4), charts = {};
+      var byKey = {}; grades.forEach(function (g) { byKey[g.key] = g; });
+      Object.keys(byKey).forEach(function (k) { if (!paths[k] && byKey[k].rows.length) rep.skipped.push(k + ' (' + byKey[k].rows.length + ' عينة) — مفيش شيت بالاسم ده'); });
+      Object.keys(paths).forEach(function (name) {
+        var m = /^(\d+)-(\d+)$/.exec(name.trim()); if (!m) return;
+        var fc = +m[1], cem = +m[2], doc = parse(paths[name]), sd = doc.getElementsByTagNameNS(NS, 'sheetData')[0];
+        var rows = {}; [].forEach.call(sd.getElementsByTagNameNS(NS, 'row'), function (r) { rows[+r.getAttribute('r')] = r; });
+        var cellTxt = function (c) { var t = c.getAttribute('t'); if (t === 's') { var v = c.getElementsByTagNameNS(NS, 'v')[0]; return v ? sst[+v.textContent] : ''; } if (t === 'inlineStr') return c.textContent; return null; };
+        var cells = function (r) { return rows[r] ? [].slice.call(rows[r].getElementsByTagNameNS(NS, 'c')) : []; };
+        var stats = 0; Object.keys(rows).map(Number).sort(function (a, b) { return a - b; }).some(function (r) { if (r < 8) return false; return cells(r).some(function (c) { if (String(cellTxt(c) || '').trim().toUpperCase() === 'AVERAGE') { stats = r; return true; } }); });
+        if (!stats) { rep.fixes.push(name + ': مش لاقي صف AVERAGE — الشيت ده متسابش'); return; }
+        var getRow = function (r) { if (rows[r]) return rows[r]; var nr = doc.createElementNS(NS, 'row'); nr.setAttribute('r', r); var nx = Object.keys(rows).map(Number).filter(function (x) { return x > r; }).sort(function (a, b) { return a - b; })[0]; sd.insertBefore(nr, nx ? rows[nx] : null); return rows[r] = nr; };
+        var getCell = function (r, col) { var row = getRow(r), cs = cells(r), ci = EVX.colN(col);
+          for (var i = 0; i < cs.length; i++) { var k = EVX.colN(EVX.ref(cs[i].getAttribute('r')).c); if (k === ci) return cs[i]; if (k > ci) { var nc = doc.createElementNS(NS, 'c'); nc.setAttribute('r', col + r); row.insertBefore(nc, cs[i]); return nc; } }
+          var nc2 = doc.createElementNS(NS, 'c'); nc2.setAttribute('r', col + r); row.appendChild(nc2); return nc2; };
+        var clear = function (c) { while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t'); };
+        var fOf = function (c) { return c.getElementsByTagNameNS(NS, 'f')[0]; };
+        var setStr = function (c, s) { clear(c); c.setAttribute('t', 'inlineStr'); var is = doc.createElementNS(NS, 'is'), t = doc.createElementNS(NS, 't'); t.textContent = s; is.appendChild(t); c.appendChild(is); };
+        var setNum = function (c, v) { if (fOf(c)) return; clear(c); var x = doc.createElementNS(NS, 'v'); x.textContent = String(v); c.appendChild(x); };
+        var setF = function (c, f) { clear(c); var x = doc.createElementNS(NS, 'f'); x.textContent = f; c.appendChild(x); };
+        var styleAbove = function (col, r) { for (var rr = r - 1; rr >= 8; rr--) { var c = cells(rr).filter(function (x) { return EVX.ref(x.getAttribute('r')).c === col; })[0]; if (c && c.getAttribute('s')) return c.getAttribute('s'); } return null; };
+        // 1) فك المعادلات المشتركة (عشان نقدر نعدّل خلية لوحدها من غير ما نبوّظ اللي بعدها)
+        var all = [].slice.call(doc.getElementsByTagNameNS(NS, 'c')), master = {};
+        all.forEach(function (c) { var f = fOf(c); if (f && f.getAttribute('t') === 'shared' && f.getAttribute('ref') && f.textContent) master[f.getAttribute('si')] = { f: f.textContent, at: EVX.ref(c.getAttribute('r')) }; });
+        all.forEach(function (c) { var f = fOf(c); if (!f || f.getAttribute('t') !== 'shared') return; var M = master[f.getAttribute('si')]; if (!M) return; var at = EVX.ref(c.getAttribute('r'));
+          var t = f.textContent || EVX.shiftF(M.f, at.r - M.at.r, EVX.colN(at.c) - EVX.colN(M.at.c)); f.removeAttribute('t'); f.removeAttribute('ref'); f.removeAttribute('si'); f.textContent = t; });
+        // 1b) معادلات صفوف البيانات لازم تبقى زي صف 8 (لو حد زوّد عليها حاجة بالغلط زي +AVERAGE(...) نرجّعها)
+        var pat = {}; cells(8).forEach(function (c) { var f = fOf(c); if (!f || /#REF/.test(f.textContent)) return; var rs = (f.textContent.match(/\$?[A-Z]{1,3}\$?(\d+)/g) || []).map(function (x) { return +x.replace(/\D+/g, ''); });
+          if (rs.length && rs.every(function (x) { return x === 8; })) pat[EVX.ref(c.getAttribute('r')).c] = f.textContent; });
+        for (var r0 = 9; r0 < stats; r0++) cells(r0).forEach(function (c) { var f = fOf(c), col = EVX.ref(c.getAttribute('r')).c; if (!f || !pat[col]) return;
+          var want = EVX.shiftF(pat[col], r0 - 8, 0); if (f.textContent !== want && f.textContent.indexOf(want) === 0) { rep.fixes.push(name + '!' + col + r0 + ': ' + f.textContent + ' ← ' + want); f.textContent = want; } });
+        // 2) امسح بيانات الشهر اللي فات (العميل/التاريخ/الأحمال)
+        for (var r = 8; r < stats; r++) cells(r).forEach(function (c) { var col = EVX.ref(c.getAttribute('r')).c; if (/^[CDEFG]$/.test(col) && !fOf(c)) clear(c); });
+        // 3) اكتب العينات
+        var G = byKey[name] || { rows: [] }, L = G.rows, cap = stats - 8, info = { name: name, n: L.length, cap: cap };
+        if (L.length > cap) { info.err = 'محتاج ' + (L.length - cap) + ' صف زيادة فوق صف AVERAGE (صف ' + stats + ')'; rep.sheets.push(info); return; }
+        L.forEach(function (o, i) { var rr = 8 + i;
+          [['B', i + 1], ['C', o.client], ['D', o.serial], ['E', o.k[0]], ['F', o.k[1]], ['G', o.k[2]]].forEach(function (p) {
+            var c = getCell(rr, p[0]); if (!c.getAttribute('s')) { var st = styleAbove(p[0], rr); if (st) c.setAttribute('s', st); }
+            if (p[0] === 'C') setStr(c, p[1]); else if (p[1] === null || p[1] === undefined || p[1] === '') { if (!fOf(c)) clear(c); } else setNum(c, p[1]); });
+          if (o.k.filter(function (v) { return v; }).length < 3) cells(rr).forEach(function (c) { var f = fOf(c); if (!f) return;   // مكعبين بس: المتوسط على الموجود
+            var mm = /^\(([A-Z]+)(\d+)\+([A-Z]+)\d+\+([A-Z]+)\d+\)\/3(\*[\d.]+)?$/.exec(f.textContent.replace(/\s/g, ''));
+            if (mm) { var cs3 = [mm[1], mm[3], mm[4]].sort(function (a, b) { return EVX.colN(a) - EVX.colN(b); }); setF(c, 'AVERAGE(' + cs3[0] + rr + ':' + cs3[2] + rr + ')' + (mm[5] || '')); return; }
+            var km = /^([EFG])(\d+)\*([\d.]+)$/.exec(f.textContent.replace(/\s/g, ''));   // مقاومة المكعب الناقص = فاضي (مش صفر) عشان المتوسط
+            if (km && !o.k['EFG'.indexOf(km[1])]) setF(c, 'IF(' + km[1] + km[2] + '="","",' + km[1] + km[2] + '*' + km[3] + ')'); });
+        });
+        var last = Math.max(8, 8 + L.length - 1), fails = L.filter(function (o) { return o.avg !== null && o.avg < fc; }).length;
+        // 4) المعادلات تحت البيانات + العناوين + Fcr + نسبة المعيوب
+        all.forEach(function (c) { var at = EVX.ref(c.getAttribute('r')), f = fOf(c);
+          if (f) { var t0 = f.textContent, t = t0;
+            if (at.r >= stats) { t = EVX.ext(t, stats, last);
+              var fm = /^\d+\+\(3\*([A-Z]+\d+)\)$/.exec(t); if (fm && !new RegExp('^' + fc + '\\+').test(t)) { rep.fixes.push(name + '!' + c.getAttribute('r') + ': Fcr كان ' + t + ' ← ' + fc + '+(3*' + fm[1] + ')'); t = fc + '+(3*' + fm[1] + ')'; }
+              var dm = /^\d+\/([A-Z]+\d+)%$/.exec(t); if (dm) t = fails + '/' + dm[1] + '%'; }
+            if (t !== t0) f.textContent = t;
+            [].slice.call(c.getElementsByTagNameNS(NS, 'v')).forEach(function (v) { c.removeChild(v); }); c.removeAttribute('t'); return; }
+          var s = cellTxt(c); if (!s) return; var st2 = s.trim(), want = null;
+          if (/SPECIFIED\s+STRENGTH\s*\(fc\)\s*:/i.test(st2)) want = 'SPECIFIED  STRENGTH  (fc) :' + fc + ' kg/cm2';
+          else if (/^\(\s*\d+\s*KG\s+Cement\s*\)$/i.test(st2)) want = '(' + cem + ' KG Cement )';
+          else if (/^Mix\s*\d+\s*Kg\/cm2$/i.test(st2)) want = 'Mix' + fc + ' Kg/cm2';
+          else if (at.r === 4 && EVX.MRX.test(st2)) want = lab;
+          if (want && want.replace(/\s/g, '') !== st2.replace(/\s/g, '')) setStr(c, want);
+        });
+        // «Up To Casting Date»: آخر شهر صب
+        var castMax = L.reduce(function (a, o) { return o.pour > a ? o.pour : a; }, '');
+        Object.keys(rows).forEach(function (r) { var cs = cells(+r), hit = cs.some(function (c) { return /Up\s*To\s*Casting/i.test(cellTxt(c) || ''); }); if (!hit || !castMax) return;
+          cs.forEach(function (c) { var s = cellTxt(c) || ''; if (EVX.MRX.test(s) && !/Casting/i.test(s)) setStr(c, EVX.MON[+castMax.slice(5, 7) - 1] + ' ' + castMax.slice(0, 4)); }); });
+        put(paths[name], ser(doc)); charts[name] = { stats: stats, last: last };
+        info.last = last; info.fails = fails; rep.sheets.push(info);
+      });
+      // الجرافات: نفس النطاقات تتمد لآخر صف
+      Object.keys(F).forEach(function (n) { if (!/^xl\/charts\/chart\d+\.xml$/.test(n)) return; var s = txt(n), o = s;
+        Object.keys(charts).forEach(function (nm) { var q = "'" + nm + "'!"; s = s.split(q).map(function (part, i) { if (!i) return part; return part.replace(/^(\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+)/, function (x) { return EVX.ext(x, charts[nm].stats, charts[nm].last); }); }).join(q); });
+        if (s !== o) { s = s.replace(/<c:numCache>[\s\S]*?<\/c:numCache>/g, '').replace(/<c:strCache>[\s\S]*?<\/c:strCache>/g, ''); put(n, s); } });
+      // Excel يعيد الحساب أول ما يفتح، ونشيل calcChain القديم
+      var w2 = txt('xl/workbook.xml'); w2 = /<calcPr[^>]*\/>/.test(w2) ? w2.replace(/<calcPr([^>]*)\/>/, function (m, a) { return '<calcPr' + a.replace(/\s*fullCalcOnLoad="[^"]*"/, '') + ' fullCalcOnLoad="1"/>'; }) : w2.replace('</workbook>', '<calcPr fullCalcOnLoad="1"/></workbook>'); put('xl/workbook.xml', w2);
+      if (F['xl/calcChain.xml']) { delete F['xl/calcChain.xml']; put('xl/_rels/workbook.xml.rels', txt('xl/_rels/workbook.xml.rels').replace(/<Relationship [^>]*calcChain\.xml"[^>]*\/>/, ''));
+        put('[Content_Types].xml', txt('[Content_Types].xml').replace(/<Override [^>]*\/xl\/calcChain\.xml"[^>]*\/>/, '')); }
+      return EVX.zip(files.filter(function (f) { return F[f.name]; }).map(function (f) { return F[f.name]; })).then(function (out) { rep.data = out; return rep; });
+    });
+  }
+};
+function ceExport() { if (gNo()) return;
+  if (!window.DecompressionStream || !window.CompressionStream) return toast('⚠️ المتصفح ده قديم — حدّث كروم');
+  if (!navigator.onLine) return toast('محتاج نت');
+  var to = ce.to || today(), month = to.slice(0, 7), from = month + '-01';
+  if (ce.from && ce.from.slice(0, 7) !== month && !confirm('الفترة فيها أكتر من شهر — هصدّر شهر ' + month + ' بس (من ' + from + ' لـ ' + to + '). تمام؟')) return;
+  toast('⏳ بيجهز الملف…');
+  Promise.all([api({ action: 'evaltpl', code: S.code }), api({ action: 'cubeeval', code: S.code, from: from, to: to })]).then(function (rs) {
+    var tp = rs[0], d = rs[1]; if (!tp || !tp.ok) throw new Error((tp && tp.error) || 'القالب'); if (!d || !d.ok) throw new Error((d && d.error) || 'البيانات');
+    var ser = function (s) { return Math.round((Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5); };
+    var grades = d.grades.map(function (g) { return { key: g.key, rows: g.r28.filter(function (o) { return o.age === 28; }).map(function (o) {
+      var cl = String(o.client || '').trim(), st = String(o.site || '').trim();
+      return { client: st && cl.indexOf(st) < 0 && !/كامب|المحط/.test(st) ? cl + ' ' + st : cl, pour: o.pour, serial: ser(o.pour), k: [0, 1, 2].map(function (i) { return o.k[i] || null; }), avg: o.avg }; }) }; });
+    return EVX.build(tp.b64, month, grades).then(function (rep) {
+      var url = URL.createObjectURL(new Blob([rep.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), el = document.createElement('a');
+      el.href = url; el.download = 'Raffaf_Plant_EVALUATION_' + month.slice(5, 7) + '-' + month.slice(0, 4) + '.xlsx'; document.body.appendChild(el); el.click(); setTimeout(function () { URL.revokeObjectURL(url); el.remove(); }, 4000);
+      ce.exp = rep; renderEval(); toast('✅ اتنزل');
+    });
+  }).catch(function (e) { toast('❌ ' + (e.message || e)); });
+}
+function ceExpHtml() {
+  var r = ce.exp; if (!r) return '';
+  return '<div class="card" style="padding:8px 12px;font-size:13px;line-height:1.7"><b>📥 آخر تصدير</b><br>' + r.sheets.map(function (s) { return 'شيت <b>' + esc(s.name) + '</b>: ' + (s.err ? '<span style="color:#c0392b">⚠️ ' + esc(s.err) + '</span>' : s.n + ' عينة' + (s.n ? ' (لحد صف ' + s.last + ')' : '') + (s.fails ? ' · <span style="color:#c0392b">' + s.fails + ' واقعة</span>' : '')); }).join('<br>') +
+    (r.skipped.length ? '<br><span style="color:#d35400">مش في الملف: ' + r.skipped.map(esc).join('، ') + '</span>' : '') + (r.fixes.length ? '<br><span class="muted">اتصلح في القالب: ' + r.fixes.map(esc).join(' · ') + '</span>' : '') + '</div>';
+}
 // ===================== 📊 تقييم التكسير (زي ملف الـ EVALUATION) =====================
 var ce = { from: '', to: '', d: null, busy: false, g: '', tab: 'prob', pf: '' };
 function openEval() { view = 'cbeval'; if (!ce.d) ceLoad(); else renderEval(); }
@@ -2017,7 +2202,7 @@ function ceScore(L, title) {
 function renderEval() {
   var d = ce.d || {}, h = '<div class="card"><h3 style="margin-top:0">📊 تقييم التكسير</h3><p class="muted" style="margin:0">زي ملف الـ EVALUATION: لكل جهد إحصاء 28 يوم، ومشاكل التكسير، وتقييم الفنيين — بتاريخ الكسر.</p>' +
     '<div style="display:flex;gap:6px;margin-top:8px"><button class="btn l" style="padding:6px 10px;flex:1" onclick="ceMonth(0)">الشهر ده</button><button class="btn l" style="padding:6px 10px;flex:1" onclick="ceMonth(-1)">الشهر اللي فات</button></div>' +
-    '<div class="g2" style="margin-top:6px"><input type="date" value="' + esc(ce.from) + '" onchange="ce.from=this.value;ceLoad()"><input type="date" value="' + esc(ce.to) + '" max="' + esc(today()) + '" onchange="ce.to=this.value;ceLoad()"></div></div>';
+    '<div class="g2" style="margin-top:6px"><input type="date" value="' + esc(ce.from) + '" onchange="ce.from=this.value;ceLoad()"><input type="date" value="' + esc(ce.to) + '" max="' + esc(today()) + '" onchange="ce.to=this.value;ceLoad()"></div>' + (S.mgr ? '<button class="btn" style="width:100%;margin-top:8px;background:#1e7145" onclick="ceExport()">📥 تصدير EVALUATION — شهر ' + esc((ce.to || today()).slice(5, 7) + '/' + (ce.to || today()).slice(0, 4)) + '</button>' : '') + '</div>' + ceExpHtml();
   if (ce.busy) h += '<p class="center muted">⏳ بيحسب…</p>';
   else if (d.err) h += '<p class="center" style="color:#c0392b">⚠️ ' + esc(d.err) + '</p>';
   else if (d.ok) {
@@ -3869,7 +4054,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v255', updShown = false;
+var APP_V = 'site-sheet-v257', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
