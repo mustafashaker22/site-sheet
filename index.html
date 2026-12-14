@@ -1814,8 +1814,31 @@ function cbSetDate(v) { cbDate = v && v < today() ? v : ''; cbD = null; renderCu
 function cbKg(kn) { var s = (cbD && cbD.side) || 15; return kn ? Math.round(kn * 1000 / 9.80665 / (s * s) * 10) / 10 : null; }
 function cbHead(x) {
   var late = !x.crushed && x.due < (cbDate || today());
-  return '<b>' + esc(x.client) + '</b>' + (x.site ? ' <span class="muted">— ' + esc(x.site) + '</span>' : '') + '<br><span class="muted">صب ' + esc(x.pour) + ' · <b>' + x.age + ' يوم</b> (ميعادها ' + esc(x.due) + ')' +
+  return '<b>' + esc(x.client) + '</b>' + (x.sno ? ' <span class="st f" style="font-size:12px">عينة ' + x.sno + '</span>' : '') + (x.site ? ' <span class="muted">— ' + esc(x.site) + '</span>' : '') + '<br><span class="muted">صب ' + esc(x.pour) + ' · <b>' + x.age + ' يوم</b> (ميعادها ' + esc(x.due) + ')' +
     (late ? ' <b style="color:#c0392b">متأخرة</b>' : '') + ' · جهد ' + esc(x.grade || '؟') + (x.cement ? '/' + esc(x.cement) : '') + (x.truck ? ' · ' + esc(x.truck) : '') + (x.sampler ? ' · 🧱 ' + esc(x.sampler) : '') + '</span>';
+}
+/** 🕓 صفحة الاعتمادات: كل يوم صب لوحده (مقفول/مفتوح) + اعتماد السليم مرة واحدة */
+var cbApOpen = {};
+function cbBad(x) { var c = x.calc || {}; return (c.warn || []).some(function (w) { return /🔴/.test(w); }); }
+function cbApprHtml() {
+  var P = (cbD.pend || []).slice(), G = {}, ks = [];
+  P.forEach(function (x) { var k = x.pour || '؟'; if (!G[k]) { G[k] = []; ks.push(k); } G[k].push(x); });
+  ks.sort(function (a, b) { return a < b ? 1 : -1; });
+  if (!ks.length) return '<div class="card"><p class="center" style="color:#27ae60;margin:8px">✅ مفيش نتايج مستنية اعتماد</p></div>';
+  var all = Object.keys(cbApOpen).length ? cbApOpen : (cbApOpen[ks[0]] = 1, cbApOpen);
+  return '<div class="muted" style="padding:0 12px 6px;font-size:12px">' + P.length + ' نتيجة مستنية اعتمادك — مقسمة بيوم الصب. بعد الاعتماد تظهر للإدارة.</div>' + ks.map(function (k) {
+    var L = G[k].sort(function (a, b) { return a.age - b.age || String(a.client).localeCompare(String(b.client)); }), ok = L.filter(function (x) { return !cbBad(x); }), bad = L.length - ok.length, op = !!all[k];
+    return '<div class="card" style="padding:0;border:2px solid ' + (bad ? '#e67e22' : '#27ae60') + '"><div style="padding:9px 12px;font-weight:bold;background:' + (bad ? '#fff4e5' : '#eaf6ee') + ';display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="cbApOpen[\'' + k + '\']=' + (op ? 0 : 1) + ';if(!cbApOpen[\'' + k + '\'])delete cbApOpen[\'' + k + '\'];renderCubes()">' +
+      '<span>' + (op ? '▼' : '◀') + ' صب ' + esc(k.slice(8, 10) + '/' + k.slice(5, 7)) + ' <span style="font-weight:normal">(' + L.length + (bad ? ' · <span style="color:#c0392b">' + bad + ' فيها مشكلة</span>' : '') + ')</span></span>' +
+      (ok.length ? '<button class="btn g mini" style="width:auto;padding:4px 10px;font-size:12px" onclick="event.stopPropagation();cbApprAll(\'' + k + '\')">✅ اعتمد السليم (' + ok.length + ')</button>' : '') + '</div>' +
+      (op ? L.map(function (x) { return cbCard(x, false); }).join('') : '') + '</div>'; }).join('');
+}
+function cbApprAll(day) { if (gNo()) return; if (!navigator.onLine) return toast('محتاج نت');
+  var L = (cbD.pend || []).filter(function (x) { return x.pour === day && !cbBad(x); }); if (!L.length) return;
+  if (!confirm('اعتماد ' + L.length + ' نتيجة سليمة لصب ' + day + '؟\n(اللي فيها مشاكل 🔴 مش هتتعتمد — راجعها لوحدها)')) return;
+  toast('⏳ بيعتمد ' + L.length + '…'); var i = 0, bad = 0;
+  (function nx() { if (i >= L.length) { toast(bad ? '⚠️ ' + (L.length - bad) + ' اتعتمدت و' + bad + ' لأ' : '✅ اتعتمدوا ' + L.length); cbLoad(); return; }
+    api({ action: 'cubeappr', code: S.code, id: L[i++].id, on: true }).then(function (r) { if (!r || !r.ok) bad++; nx(); }).catch(function () { bad++; nx(); }); })();
 }
 function cbAppr(id, on) { if (gNo()) return;
   if (!navigator.onLine) return toast('محتاج نت');
@@ -1935,15 +1958,19 @@ function renderCubes() {
     h += '<div style="padding:0 10px 8px"><button class="btn" style="width:100%;background:#2c3e50" onclick="openEval()">📊 تقييم التكسير والمشاكل</button></div>';
     if (cbD.printUrl) h += '<div style="padding:0 10px 8px"><a class="btn l" style="display:block;text-align:center;text-decoration:none" target="_blank" href="' + esc(cbD.printUrl) + '">🖨 تقرير تكسير يوم ' + esc(d) + ' (F-01-12)</a></div>';
     h += '<div style="padding:0 10px 8px;display:grid;grid-template-columns:2fr 1fr;gap:6px">' + (cbD.takenUrl ? '<a class="btn l" style="display:block;text-align:center;text-decoration:none" target="_blank" href="' + esc(cbD.takenUrl) + '">🧾 كشف المكعبات اللي اتاخدت يوم ' + esc(d) + ' (للمعمل الخارجي)</a>' : '<span></span>') + xlsxBtn('taken', d, 'Excel الكشف') + '</div>';
+    h += '<div style="padding:0 10px 8px;display:grid;grid-template-columns:2fr 1fr;gap:6px">' + (cbD.labelsUrl ? '<a class="btn l" style="display:block;text-align:center;text-decoration:none;background:#fff8e1" target="_blank" href="' + esc(cbD.labelsUrl) + '">🏷 ليبول المكعبات اللي اتاخدت يوم ' + esc(d) + '</a>' : '<span></span>') + xlsxBtn('labels', d, 'Excel الليبول') + '</div>';
     h += cubeAlHtml();
     h += q28Html();
-    if (S.mgr && cbD.pend && cbD.pend.length) h += '<div class="card" style="padding:0;border:2px solid #27ae60"><div style="padding:8px 12px;font-weight:bold;background:#eaf6ee">🕓 نتايج مستنية اعتمادك (' + cbD.pend.length + ') — بعد الاعتماد تظهر للإدارة</div>' + cbD.pend.map(function (x) { return cbCard(x, false); }).join('') + '</div>';
+
     var dayL = cbD.due.filter(function (x) { return x.due >= d; }), lateL = cbD.due.filter(function (x) { return x.due < d; }).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
     var dl = d === today() ? 'النهارده' : esc(d.slice(8, 10) + '/' + d.slice(5, 7));
-    h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 10px 8px">' +
-      '<button class="btn ' + (cbTab !== 'late' ? 'g' : 'l') + '" style="padding:8px 4px" onclick="cbTab=\'day\';renderCubes()">🧱 تكسير ' + dl + ' (' + dayL.length + ')</button>' +
-      '<button class="btn ' + (cbTab === 'late' ? 'g' : 'l') + '" style="padding:8px 4px' + (lateL.length && cbTab !== 'late' ? ';border:2px solid #c0392b;color:#c0392b' : '') + '" onclick="cbTab=\'late\';renderCubes()">⏰ نتايج متأخرة (' + lateL.length + ')</button></div>';
-    if (cbTab === 'late') {
+    var np = S.mgr ? (cbD.pend || []).length : 0;
+    h += '<div style="display:grid;grid-template-columns:' + (S.mgr ? '1fr 1fr 1fr' : '1fr 1fr') + ';gap:6px;padding:0 10px 8px">' +
+      '<button class="btn ' + (cbTab !== 'late' && cbTab !== 'appr' ? 'g' : 'l') + '" style="padding:8px 4px" onclick="cbTab=\'day\';renderCubes()">🧱 تكسير ' + dl + ' (' + dayL.length + ')</button>' +
+      '<button class="btn ' + (cbTab === 'late' ? 'g' : 'l') + '" style="padding:8px 4px' + (lateL.length && cbTab !== 'late' ? ';border:2px solid #c0392b;color:#c0392b' : '') + '" onclick="cbTab=\'late\';renderCubes()">⏰ نتايج متأخرة (' + lateL.length + ')</button>' +
+      (S.mgr ? '<button class="btn ' + (cbTab === 'appr' ? 'g' : 'l') + '" style="padding:8px 4px' + (np && cbTab !== 'appr' ? ';border:2px solid #27ae60;color:#1e7145' : '') + '" onclick="cbTab=\'appr\';renderCubes()">🕓 الاعتمادات (' + np + ')</button>' : '') + '</div>';
+    if (cbTab === 'appr' && S.mgr) h += cbApprHtml();
+    else if (cbTab === 'late') {
       h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold;background:#fdecea">⏰ نتايج متأخرة — ميعادها قبل ' + dl + ' ولسه النتيجة ماتسجلتش (' + lateL.length + ')<div class="muted" style="font-weight:normal;font-size:12px">زي نتايج المعمل الخارجي اللي لسه ماجتش. وانت بتسجل هيسألك اتكسرت إمتى: <b>في معادها</b> ولا النهارده ولا تاريخ تاني</div></div>' +
         (lateL.map(function (x) { return cbCard(x, true); }).join('') || '<p class="muted center" style="padding:12px">مفيش نتايج متأخرة ✅</p>') + '</div>';
     } else {
@@ -4234,7 +4261,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v265', updShown = false;
+var APP_V = 'site-sheet-v268', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
