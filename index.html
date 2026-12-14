@@ -80,6 +80,34 @@ body.zbig .g3{grid-template-columns:repeat(2,1fr)}
 </div></div>
 <div class="toast" id="toast"></div>
 <script>
+// ===================== 💬 رسايل التأكيد في الأبليكيشن: بعض الموبايلات (الـ APK) مش بتعرض confirm/alert/prompt وبترجع «لأ» على طول من غير ما تسأل =====================
+// لو الرسالة رجعت في أقل من 40ms من غير ما حد يدوس يبقى الموبايل مش بيعرضها → نعرضها إحنا جوه الصفحة، ولما يدوس «أيوه» نعيد نفس الدوسة
+(function () {
+  var nC = window.confirm.bind(window), nA = window.alert.bind(window), nP = window.prompt.bind(window), ok = {}, lastEl = null, lastOn = '';
+  document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('button, a, input[type=checkbox], label, [onclick]') : null;
+    if (t && !t.closest('#dlgOv')) { lastEl = t; lastOn = t.getAttribute('onclick') || ''; } }, true);
+  function esc0(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>'); }
+  function box(msg, btns, inp) {
+    var o = document.getElementById('dlgOv'); if (o) o.remove();
+    o = document.createElement('div'); o.id = 'dlgOv';
+    o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+    o.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:16px;direction:rtl;font-size:15px;line-height:1.7;box-shadow:0 8px 30px rgba(0,0,0,.3)">' +
+      '<div style="max-height:55vh;overflow:auto">' + esc0(msg) + '</div>' + (inp !== undefined ? '<input id="dlgIn" style="width:100%;margin-top:10px;padding:8px;font-size:16px" value="' + esc0(inp).replace(/"/g, '&quot;') + '">' : '') +
+      '<div style="display:flex;gap:8px;margin-top:12px">' + btns.map(function (b, i) { return '<button data-i="' + i + '" style="flex:1;padding:10px;border-radius:10px;border:0;font-size:15px;font-weight:bold;background:' + (b.main ? '#1e7145;color:#fff' : '#e9eef3;color:#222') + '">' + b.t + '</button>'; }).join('') + '</div></div>';
+    document.body.appendChild(o);
+    [].forEach.call(o.querySelectorAll('button[data-i]'), function (bt) { bt.onclick = function () { var b = btns[+bt.getAttribute('data-i')], v = inp !== undefined ? (document.getElementById('dlgIn') || {}).value : undefined; o.remove(); if (b.fn) b.fn(v); }; });
+  }
+  function replay() { var el = lastEl, on = lastOn; setTimeout(function () { try { if (el && el.isConnected) el.click(); else if (on) (new Function(on)).call(el || window); } catch (e) {} }, 30); }
+  window.confirm = function (m) { m = String(m == null ? '' : m); if (ok[m] && Date.now() - ok[m].at < 20000) { delete ok[m]; return true; }
+    var t = Date.now(), r = nC(m); if (r) return true;
+    if (Date.now() - t < 40) box(m, [{ t: '✅ أيوه', main: true, fn: function () { ok[m] = { at: Date.now() }; replay(); } }, { t: 'لأ' }]);
+    return false; };
+  window.alert = function (m) { var t = Date.now(); nA(m); if (Date.now() - t < 40) box(m, [{ t: 'تمام', main: true }]); };
+  window.prompt = function (m, d) { m = String(m == null ? '' : m); if (ok[m] && Date.now() - ok[m].at < 20000) { var v0 = ok[m].v; delete ok[m]; return v0; }
+    var t = Date.now(), r = nP(m, d); if (r !== null || Date.now() - t >= 40) return r;
+    box(m, [{ t: '✅ تمام', main: true, fn: function (v) { ok[m] = { at: Date.now(), v: v }; replay(); } }, { t: 'إلغاء' }], d == null ? '' : d); return null; };
+})();
+
 // ===================== التخزين =====================
 var KEY = 'qc_site_app_v1';
 var S = load();
@@ -1841,6 +1869,33 @@ function cbApprAll(day) { if (gNo()) return; if (!navigator.onLine) return toast
   (function nx() { if (i >= L.length) { toast(bad ? '⚠️ ' + (L.length - bad) + ' اتعتمدت و' + bad + ' لأ' : '✅ اتعتمدوا ' + L.length); cbLoad(); return; }
     api({ action: 'cubeappr', code: S.code, id: L[i++].id, on: true }).then(function (r) { if (!r || !r.ok) bad++; nx(); }).catch(function () { bad++; nx(); }); })();
 }
+/** 🏷 الليبول: المشرف يختار العينات اللي اتاخدت دلوقتي (اللي اتطبعت قبل كده مش متعلّم عليها) */
+var cbLblOpen = null, cbLblSel = {};
+function cbLblIds() { return ((cbD && cbD.lblG) || []).filter(function (g) { return cbLblSel[g.g] !== undefined ? cbLblSel[g.g] : !g.printed; }).map(function (g) { return g.g; }); }
+function cbLblHtml(d) {
+  var L = (cbD && cbD.lblG) || [];
+  var np = L.filter(function (g) { return !g.printed; }).length; if (cbLblOpen === null) cbLblOpen = np > 0;
+  if (!cbLblOpen) {
+    return '<div style="padding:0 10px 8px"><button class="btn l" style="width:100%;background:#fff8e1" onclick="cbLblOpen=true;cbLblSel={};renderCubes()">🏷 ليبول المكعبات (' + (L.length ? (np ? np + ' عينة لسه ماتطبعتش' : 'كله اتطبع') : 'مفيش عينات') + ')</button></div>'; }
+  var ids = cbLblIds(), cubes = L.filter(function (g) { return ids.indexOf(g.g) >= 0; }).reduce(function (a, g) { return a + g.n; }, 0);
+  return '<div class="card" style="padding:0;border:2px solid #f1c40f"><div style="padding:8px 12px;font-weight:bold;background:#fff8e1;display:flex;justify-content:space-between;align-items:center"><span>🏷 العينات اللي اتاخدت (النهارده وامبارح) — اختار اللي هتطبع ليبولها</span><button class="btn l mini" style="width:auto" onclick="cbLblOpen=false;renderCubes()">✕</button></div>' +
+    (L.length ? L.map(function (g) { var on = ids.indexOf(g.g) >= 0;
+      return '<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border-bottom:1px solid #eef1f4;cursor:pointer' + (g.printed ? ';opacity:.75' : '') + '"><input type="checkbox" style="width:22px;height:22px;margin-top:2px"' + (on ? ' checked' : '') + ' onchange="cbLblSel[\'' + g.g + '\']=this.checked;renderCubes()">' +
+        '<div style="flex:1"><b>' + esc(g.client) + '</b>' + (g.sno ? ' <span class="st f" style="font-size:12px">عينة ' + g.sno + '</span>' : '') + (g.site ? ' <span class="muted">— ' + esc(g.site) + '</span>' : '') +
+        '<br><span style="font-size:13px;font-weight:bold;color:#1f4e78">🕐 ' + (g.pour === today() ? 'النهارده' : esc(g.pour.slice(8, 10) + '/' + g.pour.slice(5, 7))) + ' ' + esc(g.exit ? 'خروج ' + g.exit : g.at ? 'اتسجلت ' + g.at : '') + '</span>' +
+        '<br><span class="muted" style="font-size:12px">' + esc(g.grade + '/' + g.cement) + (g.truck ? ' · ' + esc(g.truck) : '') + ' · ' + g.n + ' مكعب (' + g.ages.sort(function (a, b) { return a - b; }).join(' و ') + ' يوم)' + (g.sampler ? ' · 🧱 ' + esc(g.sampler) : '') + '</span>' +
+        (g.printed ? '<br><span style="font-size:12px;color:#27ae60">✅ اتطبع ' + esc(g.printed.slice(5).replace(' ', ' الساعة ')) + '</span>' : '') + '</div></label>'; }).join('') : '<p class="muted center" style="padding:12px">مفيش عينات اتاخدت النهارده ولا امبارح</p>') +
+    '<div style="padding:8px 10px;display:grid;grid-template-columns:2fr 1fr;gap:6px">' +
+    (ids.length && cbD.labelsUrl ? '<a class="btn g" style="display:block;text-align:center;text-decoration:none" target="_blank" href="' + esc(cbD.labelsUrl + '&ids=' + encodeURIComponent(ids.join(','))) + '" onclick="setTimeout(function(){cbLblSel={};cbLoad();},4000)">🏷 اطبع المختار (' + cubes + ' ليبول)</a>' : '<button class="btn l" disabled>اختار عينة الأول</button>') +
+    '<button class="btn l" style="background:#e8f5e9"' + (ids.length ? '' : ' disabled') + ' onclick="cbLblXlsx(\'' + d + '\')">Excel 📥</button></div></div>';
+}
+function cbLblXlsx(d) { var ids = cbLblIds(); if (!ids.length) return; if (xlsxBusy) return toast('⏳ لسه بيجهز الملف اللي قبله'); if (!navigator.onLine) return toast('محتاج نت');
+  xlsxBusy = true; toast('⏳ بيجهز ملف الليبول…');
+  api({ action: 'xlsx', code: S.code, kind: 'labels', date: d, ids: ids.join(',') }).then(function (r) { xlsxBusy = false;
+    if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
+    var bin = atob(r.b64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), l = document.createElement('a'); l.href = url; l.download = r.name || 'labels.xlsx'; document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000); toast('✅ اتنزل'); cbLblSel = {}; cbLoad(); }).catch(function () { xlsxBusy = false; toast('مشكلة في النت'); }); }
 function cbAppr(id, on) { if (gNo()) return;
   if (!navigator.onLine) return toast('محتاج نت');
   api({ action: 'cubeappr', code: S.code, id: id, on: on }).then(function (r) {
@@ -1958,8 +2013,9 @@ function renderCubes() {
   else {
     h += '<div style="padding:0 10px 8px"><button class="btn" style="width:100%;background:#2c3e50" onclick="openEval()">📊 تقييم التكسير والمشاكل</button></div>';
     if (cbD.printUrl) h += '<div style="padding:0 10px 8px"><a class="btn l" style="display:block;text-align:center;text-decoration:none" target="_blank" href="' + esc(cbD.printUrl) + '">🖨 تقرير تكسير يوم ' + esc(d) + ' (F-01-12)</a></div>';
+    h += '<div style="padding:0 10px 8px">' + xlsxBtn('cubes', d, 'Excel تقرير التكسير') + '</div>';
     h += '<div style="padding:0 10px 8px;display:grid;grid-template-columns:2fr 1fr;gap:6px">' + (cbD.takenUrl ? '<a class="btn l" style="display:block;text-align:center;text-decoration:none" target="_blank" href="' + esc(cbD.takenUrl) + '">🧾 كشف المكعبات اللي اتاخدت يوم ' + esc(d) + ' (للمعمل الخارجي)</a>' : '<span></span>') + xlsxBtn('taken', d, 'Excel الكشف') + '</div>';
-    h += '<div style="padding:0 10px 8px;display:grid;grid-template-columns:2fr 1fr;gap:6px">' + (cbD.labelsUrl ? '<a class="btn l" style="display:block;text-align:center;text-decoration:none;background:#fff8e1" target="_blank" href="' + esc(cbD.labelsUrl) + '">🏷 ليبول المكعبات اللي اتاخدت يوم ' + esc(d) + '</a>' : '<span></span>') + xlsxBtn('labels', d, 'Excel الليبول') + '</div>';
+    h += cbLblHtml(d);
     h += cubeAlHtml();
     h += q28Html();
 
@@ -4052,6 +4108,8 @@ function saveDispatch() { if (gNo()) return;
   if (+f.st_samples > 0) f.st_note = String(f.st_note || '').trim() || 'اسبير للمحطة';
   delete f._st;
   if ((+f.samples > 0 || +f.st_samples > 0) && !f.sampler) return toast('اكتب اسم اللي أخد العينة');
+  if (f.exit && (!f.date || f.date === today())) { var nw = new Date(), nm0 = nw.getHours() * 60 + nw.getMinutes(), em = (+f.exit.slice(0, 2)) * 60 + (+f.exit.slice(3, 5)), df = nm0 - em;
+    if ((df > 180 || df < -20) && !confirm('⏰ وقت الخروج ' + f.exit + ' والساعة دلوقتي ' + String(nw.getHours()).padStart(2, '0') + ':' + String(nw.getMinutes()).padStart(2, '0') + '\nبعيد عن دلوقتي — متأكد إن الوقت صح؟ (مثلاً 10:05 مش 01:05)')) return; }
   if (f.sampler) { S.samplers = [f.sampler].concat((S.samplers || []).filter(function (x) { return x !== f.sampler; })).slice(0, 15); }
   if (f.notech && f.method === 'مضخة' && !f.pump) return toast('اختار المضخة');
   if (!f.grade) return toast('اختار الخلطة');
@@ -4272,7 +4330,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v270', updShown = false;
+var APP_V = 'site-sheet-v274', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
