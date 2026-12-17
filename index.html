@@ -2413,10 +2413,10 @@ function ceChart(g) {
 }
 function ceTable(L, fc, d28) {
   if (!L.length) return '<p class="muted center" style="padding:10px">مفيش</p>';
-  return '<div style="overflow-x:auto"><table class="tbl" style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap"><tr style="background:#f4f6f8"><th>#</th><th>العميل</th><th>صب</th><th>كسر</th><th colspan="3">كجم/سم²</th><th>المتوسط</th><th>%</th><th>R%</th><th>الفني</th><th></th></tr>' +
+  return '<div style="overflow-x:auto"><table class="tbl" style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap"><tr style="background:#f4f6f8"><th>#</th><th>العميل</th><th>صب</th><th>كسر</th><th colspan="3">كجم/سم²</th><th>المتوسط</th><th>%</th><th>انحراف%</th><th>الفني</th><th></th></tr>' +
     L.map(function (o, i) { var cf = ce.d.cfg, s7y = cf.S7 || 0.9, s7r = cf.S7R || 0.81, c7y = cf.C7 || 0.9, c7r = cf.C7R || 0.81;
       var red = d28 ? (!o.ok || o.lv === 'r') : (o.age <= 7 && (o.avg < s7r * fc || o.st.some(function (v) { return v && v < c7r * fc; })));
-      var bad = red || (d28 ? o.lv === 'y' : o.age <= 7 && (o.avg < s7y * fc || o.st.some(function (v) { return v && v < c7y * fc; }))), rpBad = o.rp !== null && o.rp > cf.R, rpRed = o.rp !== null && o.rp > (cf.R2 || 20);
+      var bad = red || (d28 ? o.lv === 'y' : o.age <= 7 && (o.avg < s7y * fc || o.st.some(function (v) { return v && v < c7y * fc; }))), rpBad = o.rp !== null && o.rp > cf.R, rpRed = o.rp !== null && o.rp > (cf.R2 || 15);
       return '<tr style="border-bottom:1px solid #eef1f4' + (red ? ';background:#fdecea' : bad ? ';background:#fff6d6' : '') + '"><td>' + (i + 1) + '</td><td style="white-space:normal;min-width:90px">' + esc(o.client) + (o.site ? '<br><span class="muted">' + esc(o.site) + '</span>' : '') + '</td><td>' + esc(o.pour.slice(5)) + '</td><td>' + esc(o.crushed.slice(5)) + '</td>' +
         [0, 1, 2].map(function (j) { var v = o.st[j]; return '<td' + (v && (d28 ? v < cf.MINC * fc : o.age <= 7 && v < c7r * fc) ? ' style="color:#c0392b;font-weight:bold"' : v && !d28 && o.age <= 7 && v < c7y * fc ? ' style="color:#b9770e;font-weight:bold"' : '') + '>' + (v ? Math.round(v) : '—') + '</td>'; }).join('') +
         '<td><b>' + ceN(o.avg) + '</b></td><td' + (red ? ' style="color:#c0392b;font-weight:bold"' : bad ? ' style="color:#b9770e;font-weight:bold"' : '') + '>' + ceN(o.pct) + '</td><td' + (rpRed ? ' style="color:#c0392b;font-weight:bold"' : rpBad ? ' style="color:#d35400;font-weight:bold"' : '') + '>' + ceN(o.rp) + '</td><td>' + esc(o.tech || '—') + (o.appr ? '' : ' <span title="مش معتمدة">🕓</span>') + '</td><td><button class="btn l mini" style="padding:2px 8px" onclick="ceEdit(\'' + o.id + '\')">✏️</button></td></tr>'; }).join('') + '</table></div>';
@@ -2427,7 +2427,7 @@ function ceStats(g) {
     var box = function (lab, v, col) { return '<div style="flex:1 1 30%;background:#f7f9fb;border-radius:8px;padding:6px;text-align:center;min-width:90px"><div class="muted" style="font-size:11px">' + lab + '</div><div style="font-size:17px;font-weight:bold' + (col ? ';color:' + col : '') + '">' + v + '</div></div>'; };
     h += '<div style="display:flex;flex-wrap:wrap;gap:6px">' + box('عدد العينات', s.n) + box('المتوسط', ceN(s.avg) + '<span style="font-size:11px"> (' + s.ratio + '%)</span>', s.avg < g.fc ? '#c0392b' : '') + box('الانحراف S', ceN(s.sd)) +
       box('Fcr = fc+3S', ceN(s.fcr), s.fcr && s.avg < s.fcr ? '#d35400' : '#27ae60') + box('أعلى / أقل', ceN(s.max) + ' / ' + ceN(s.min)) + box('CV%', ceN(s.cv), s.cv > 15 ? '#c0392b' : s.cv > 10 ? '#d35400' : '#27ae60') +
-      box('المقبول', s.pctOk + '%', s.below ? '#c0392b' : '#27ae60') + box('متقاربة (R≤' + ce.d.cfg.R + '%)', s.close + '%', s.close < 80 ? '#d35400' : '') + box('fck = م−1.64S', ceN(s.fck), s.fck < g.fc ? '#c0392b' : '') + '</div>';
+      box('المقبول', s.pctOk + '%', s.below ? '#c0392b' : '#27ae60') + box('متقاربة (انحراف≤' + ce.d.cfg.R + '%)', s.close + '%', s.close < 80 ? '#d35400' : '') + box('fck = م−1.64S', ceN(s.fck), s.fck < g.fc ? '#c0392b' : '') + '</div>';
     var msg = [];
     if (s.n < 5) msg.push('⚪ العدد أقل من 5 — الإحصاء لسه مش معتمد عليه.');
     if (s.below) msg.push('🔴 ' + s.below + ' عينة مرفوضة من ' + s.n + '.');
@@ -2441,10 +2441,10 @@ function ceStats(g) {
 }
 function ceScore(L, title) {
   if (!L.length) return '';
-  return '<div class="card" style="padding:8px 10px"><b>' + title + '</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap;margin-top:6px"><tr style="background:#f4f6f8"><th>الاسم</th><th>عدد</th><th>متوسط R%</th><th>أعلى R%</th><th>متقاربة</th><th>مرفوضة</th><th>م/fc</th><th>نقاط</th></tr>' +
+  return '<div class="card" style="padding:8px 10px"><b>' + title + '</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap;margin-top:6px"><tr style="background:#f4f6f8"><th>الاسم</th><th>عدد</th><th>متوسط الانحراف%</th><th>أعلى انحراف%</th><th>متقاربة</th><th>مرفوضة</th><th>م/fc</th><th>نقاط</th></tr>' +
     L.map(function (t, i) { var top = i === 0 && t.n >= 5 && t.name !== 'غير محدد' && title.indexOf('فني') >= 0;
       return '<tr style="border-bottom:1px solid #eef1f4' + (top ? ';background:#eaf6ee' : '') + '"><td>' + (top ? '🏆 ' : '') + esc(t.name) + '</td><td>' + t.n + (t.n < 5 ? '<span class="muted" title="أقل من 5">*</span>' : '') + '</td><td>' + ceN(t.rp) + '</td><td' + (t.rpMax > 20 ? ' style="color:#c0392b"' : '') + '>' + ceN(t.rpMax) + '</td><td>' + ceN(t.close) + '%</td><td' + (t.rej ? ' style="color:#c0392b;font-weight:bold"' : '') + '>' + t.rej + '</td><td>' + ceN(t.ratio, 2) + '</td><td><b>' + t.score + '</b></td></tr>'; }).join('') +
-    '</table></div><div class="muted" style="font-size:11px;margin-top:4px">النقاط: 50 تقارب المكعبات (R≤' + ce.d.cfg.R + '%) + 40 نسبة القبول + 10 المتوسط/fc (هدف 1.3). * أقل من 5 عينات مش داخل الترتيب.</div></div>';
+    '</table></div><div class="muted" style="font-size:11px;margin-top:4px">النقاط: 50 تقارب المكعبات (انحراف عن المتوسط ≤' + ce.d.cfg.R + '%) + 40 نسبة القبول + 10 المتوسط/fc (هدف 1.3). * أقل من 5 عينات مش داخل الترتيب.</div></div>';
 }
 /** لون نسبة التكسير من الإجهاد: 28 يوم (أقل من 120% أصفر، 115% أحمر) — 7 أيام (أقل من 90% أصفر، 81% أحمر) */
 function pctCol(pct, age) { var cf = (window.ce && ce.d && ce.d.cfg) || {}, d = age >= 28, y = 100 * (d ? (cf.D28 || 1.2) : (cf.S7 || 0.9)), r = 100 * (d ? (cf.D28R || 1.15) : (cf.S7R || 0.81)); pct = +pct; return pct < r ? '#c0392b' : pct < y ? '#b9770e' : '#27ae60'; }
@@ -4383,7 +4383,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v279', updShown = false;
+var APP_V = 'site-sheet-v281', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
