@@ -1556,18 +1556,65 @@ function siloParts(v) {
   return ps.map(function (x) { return { silo: x.silo, pct: Math.round(x.pct * 1000 / tot) / 10 }; });
 }
 function siloMain(v) { var p = siloParts(v).slice().sort(function (a, b) { return b.pct - a.pct; }); return p.length ? p[0].silo : ''; }
-function siloTxt(v) { var p = siloParts(v); return p.length > 1 ? p.map(function (x) { return x.silo + ' (' + x.pct + '%)'; }).join(' + ') : String(v || ''); }
+// 🏭 أسماء المحطتين زي الساب: الجديدة (سايلوهات «م2-x» جوه البرنامج) = محطة 1 فروميكار · القديمة (سايلوهات 1/2/3) = محطة 2 سكوما
+// التخزين جوه البرنامج زي ما هو (عشان القديم يفضل سليم) — التغيير في العرض والطباعة بس
+function siloLbl(s) { s = String(s == null ? '' : s).trim(); var m = s.match(/^م\s*2\s*-?\s*(\d+)$/); if (m) return 'فروميكار ' + m[1]; if (/^\d+$/.test(s)) return 'سكوما ' + s; return s; }
+function plantLbl(n, sh) { return n === 2 ? (sh ? 'فروميكار' : 'محطة 1 فروميكار') : (sh ? 'سكوما' : 'محطة 2 سكوما'); }
+function plantOrd(n) { return n === 2 ? 1 : 0; }   // سكوما الأول (فروميكار اسبير)
+function tankLbl(t) { t = String(t || ''); return /^م2\s+/.test(t) ? t.replace(/^م2\s+/, 'فروميكار ') : t; }
+function siloTxt(v) { var p = siloParts(v); return p.length > 1 ? p.map(function (x) { return siloLbl(x.silo) + ' (' + x.pct + '%)'; }).join(' + ') : siloLbl(v || ''); }
 /** السايلو اللي الخلطة دي بتتعبّى منه: لو ليها سايلو تاني (توزيع حسب الجهد) وإلا الأساسي */
 // 🏭 محطتين: سايلوهات «م2-1 / م2-2 / م2-3» = باتش بلانت 2 · الباقي (1، 2، 3) = باتش بلانت 1
 function plantOf(v) { return /^م\s*2/.test(String(siloMain(v) || v || '').trim()) ? 2 : 1; }
 function hasP2() { return true; }   // 🏭 المحطتين شغالين (ممكن يحمّلوا في نفس الوقت)
 /** كل السايلوهات للمحطتين — حتى اللي لسه مفيهاش رصيد — مترتبة: م1 الأول وبعدين م2 */
-function siloAll() { return siloNames().map(function (n) { return siloLocal(n) || { silo: n, layers: [], total: 0, empty: 1 }; }).sort(function (a, b) { return plantOf(a.silo) - plantOf(b.silo) || String(a.silo).localeCompare(String(b.silo), 'en', { numeric: true }); }); }
-function siloPlantHd(pl) { return '<div style="font-weight:bold;color:' + (pl === 2 ? '#1f4e78' : '#8a4b00') + ';margin:6px 0 2px">🏭 محطة ' + pl + (pl === 2 ? ' (الجديدة)' : '') + '</div>'; }
+function siloAll() { return siloNames().map(function (n) { return siloLocal(n) || { silo: n, layers: [], total: 0, empty: 1 }; }).sort(function (a, b) { return plantOrd(plantOf(a.silo)) - plantOrd(plantOf(b.silo)) || String(a.silo).localeCompare(String(b.silo), 'en', { numeric: true }); }); }
+function siloPlantHd(pl) { return '<div style="font-weight:bold;color:' + (pl === 2 ? '#1f4e78' : '#8a4b00') + ';margin:6px 0 2px">🏭 ' + plantLbl(pl) + '</div>'; }
+// ===================== 🛢 شكل السايلوهات: بتتملى وبتفضى لكل محطة =====================
+var SILO_CAP = {};   // سعة سايلو بعينه بالطن لو مختلف — الباقي 150 طن
+function siloCap(n) { return +SILO_CAP[n] || 150; }
+function siloSrcCol(l) { var t = (l.source || '') + ' ' + (l.type || ''); return /عريش|غريش/.test(t) ? ['#d9a441', '#b07d1f'] : /SRC|مقاوم/i.test(t) ? ['#7fb3d5', '#4f88b0'] : ['#a9b4bf', '#7c8995']; }
+function siloViz() {
+  var all = siloAll(); if (!all.length) return '';
+  var prev = window._svPrev || {}, cur = {};
+  var one = function (x) {
+    var n = String(x.silo), cap = siloCap(n), tot = Math.max(0, +x.total || 0), pct = Math.min(100, tot / cap * 100), pl = plantOf(n), c = curOf(pl) || {};
+    var on = String(c.s || '') === n || siloParts(c.s || '').some(function (p) { return p.silo === n; }) || Object.keys(c.map || {}).some(function (k) { return String(c.map[k]) === n; });
+    var low = tot > 0 && pct < 15, empty = !tot, from = prev[n] !== undefined ? prev[n] : 0; cur[n] = pct;
+    var ls = (x.layers || []).filter(function (l) { return +l.tons > 0; }), lay = '', acc = 0;
+    ls.forEach(function (l) { var hgt = Math.min(100, +l.tons / cap * 100), col = low ? ['#e57373', '#c0392b'] : siloSrcCol(l); lay += '<div style="position:absolute;left:0;right:0;bottom:' + acc + '%;height:' + hgt + '%;background:linear-gradient(90deg,' + col[1] + ',' + col[0] + ' 45%,' + col[1] + ');border-top:1px dashed rgba(255,255,255,.6)" title="' + esc(lname(l)) + ' ' + (Math.round(l.tons * 10) / 10) + ' طن"></div>'; acc += hgt; });
+    return '<div class="svs" style="flex:1;min-width:86px;max-width:120px;text-align:center">' +
+      '<div style="font-weight:bold;font-size:13px;margin-bottom:3px">' + esc(siloLbl(n)) + (on ? ' <span style="color:#1e7b3c">▶</span>' : '') + '</div>' +
+      '<div style="position:relative;margin:0 auto;width:70px">' +
+        '<div style="height:10px;background:#5d6d7e;border-radius:6px 6px 0 0;margin:0 6px"></div>' +
+        '<div style="position:relative;height:130px;border:3px solid #5d6d7e;border-top:0;border-bottom:0;background:repeating-linear-gradient(0deg,#f4f6f8,#f4f6f8 12px,#eceff2 12px,#eceff2 13px);overflow:hidden' + (on ? ';box-shadow:0 0 0 3px #27ae6055' : '') + '">' +
+          '<div class="svfill" data-to="' + pct.toFixed(1) + '" style="position:absolute;left:0;right:0;bottom:0;height:' + from.toFixed(1) + '%;transition:height 1.6s cubic-bezier(.3,.8,.3,1)' + (low ? ';animation:svblink 1.2s infinite' : '') + '">' +
+            '<div style="position:absolute;inset:0">' + lay.replace(/height:([\d.]+)%/g, function (m0, v) { return 'height:' + (pct ? (+v / pct * 100).toFixed(1) : 0) + '%'; }).replace(/bottom:([\d.]+)%/g, function (m0, v) { return 'bottom:' + (pct ? (+v / pct * 100).toFixed(1) : 0) + '%'; }) + '</div>' +
+            (tot ? '<div class="svwave"></div>' : '') +
+          '</div>' +
+          '<div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;font-weight:bold;text-shadow:0 0 3px #fff,0 0 3px #fff">' +
+            '<span style="font-size:17px;color:' + (low ? '#c0392b' : '#1c2833') + '">' + (Math.round(tot * 10) / 10) + '</span><span style="font-size:11px;color:#34495e">طن · ' + Math.round(pct) + '%</span></div>' +
+        '</div>' +
+        '<div style="width:0;height:0;margin:0 auto;border-left:35px solid transparent;border-right:35px solid transparent;border-top:24px solid #5d6d7e"></div>' +
+        '<div style="width:10px;height:8px;background:#5d6d7e;margin:0 auto"></div>' +
+      '</div>' +
+      '<div style="font-size:11px;margin-top:3px;color:' + (empty ? '#c0392b' : '#566573') + '">' + (empty ? 'فاضي' : ls.length ? esc((ls[0].source || '') + ' ' + (ls[0].type || '')) + (ls.length > 1 ? ' +' + (ls.length - 1) : '') : '') + '</div></div>';
+  };
+  var h = '';
+  [1, 2].forEach(function (pl) { var L = all.filter(function (x) { return plantOf(x.silo) === pl; }); if (!L.length) return;
+    var sum = L.reduce(function (a, x) { return a + Math.max(0, +x.total || 0); }, 0);
+    h += '<div style="margin:4px 0 10px"><div style="display:flex;justify-content:space-between;font-weight:bold;color:' + (pl === 2 ? '#1f4e78' : '#8a4b00') + '"><span>🏭 ' + plantLbl(pl) + '</span><span>' + (Math.round(sum * 10) / 10) + ' طن</span></div>' +
+      '<div style="display:flex;gap:8px;justify-content:center;margin-top:6px">' + L.map(one).join('') + '</div></div>'; });
+  window._svPrev = cur;
+  setTimeout(function () { [].forEach.call(document.querySelectorAll('.svfill'), function (el) { el.style.height = el.getAttribute('data-to') + '%'; }); }, 60);
+  return '<div class="card" style="padding:10px 12px"><style>@keyframes svwave{0%{background-position-x:0}100%{background-position-x:60px}}@keyframes svblink{50%{opacity:.55}}' +
+    '.svwave{position:absolute;left:0;right:0;top:-5px;height:8px;background:radial-gradient(circle at 10px -2px,transparent 7px,rgba(255,255,255,.55) 8px) 0 0/20px 10px repeat-x;animation:svwave 2.5s linear infinite}</style>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b>🛢 السايلوهات</b><span class="muted" style="font-size:11px">▶ = شغالين منه · <span style="color:#b07d1f">■</span> العريش <span style="color:#7c8995">■</span> سيناء</span></div>' + h + '</div>';
+}
 function siloNames(pl) { var L = (S.siloSt || []).map(function (x) { return String(x.silo); }); ['1', '2', '3', 'م2-1', 'م2-2', 'م2-3'].forEach(function (x) { if (L.indexOf(x) < 0) L.push(x); }); return pl ? L.filter(function (x) { return plantOf(x) === pl; }) : L; }
 function curOf(pl) { var c = S.curSilo || {}; return pl === 2 ? (c.p2 || {}) : c; }
 function siloFor(mix, pl) { var c = curOf(pl || 1), m = c.map || {}; return String(m[String(mix || '').trim()] || c.s || ''); }
-function siloMapTxt(pl) { var c = curOf(pl || 1), m = c.map || {}, k = Object.keys(m); return k.length ? k.map(function (x) { var mm = mixBy(x); return 'سايلو ' + m[x] + ' (' + (mm ? mm.grade + '/' + mm.cement : 'خلطة ' + x) + ')'; }).join(' · ') : ''; }
+function siloMapTxt(pl) { var c = curOf(pl || 1), m = c.map || {}, k = Object.keys(m); return k.length ? k.map(function (x) { var mm = mixBy(x); return siloLbl(m[x]) + ' (' + (mm ? mm.grade + '/' + mm.cement : 'خلطة ' + x) + ')'; }).join(' · ') : ''; }
 function pickProd(k, v) {
   prodForm[k] = v;
   if (k === 'mix' && !+prodForm.adj && siloFor(v) && siloFor(v) !== String(prodForm.silo || '')) { pickProd('silo', siloFor(v)); prodForm.mix = v; }
@@ -1653,10 +1700,10 @@ function siloLocal(n) {
 function lname(l) { return esc((l.source || '') + (l.type ? ' ' + l.type : '')) || '؟'; }
 function siloLine(st) {
   var c = st.layers[0], nx = st.layers[1], warn = +S.siloWarn || 5;
-  if (!c && st.short > 0) return '<div style="background:#fdecea;border-right:5px solid #c0392b;padding:6px"><b>سايلو ' + esc(st.silo) + ':</b> <b style="color:#c0392b"><span style="unicode-bidi:isolate;direction:ltr;display:inline-block">-' + st.short + '</span> طن</b><br><span style="font-size:13px">❗ العربيات المكتوب عليها سايلو ' + esc(st.silo) + ' خدت أسمنت أكتر من رصيده بـ ' + st.short + ' طن. يا إما فيه استلام متسجلش، يا إما عربيات اتعبّت من سايلو تاني ومكتوب عليها ' + esc(st.silo) + ' — راجع خانة السايلو.</span></div>';
-  if (!c) return '<b>سايلو ' + esc(st.silo) + ':</b> <span style="color:#c0392b">فاضي / مفيش رصيد متسجل</span>';
+  if (!c && st.short > 0) return '<div style="background:#fdecea;border-right:5px solid #c0392b;padding:6px"><b>' + esc(siloLbl(st.silo)) + ':</b> <b style="color:#c0392b"><span style="unicode-bidi:isolate;direction:ltr;display:inline-block">-' + st.short + '</span> طن</b><br><span style="font-size:13px">❗ العربيات المكتوب عليها ' + esc(siloLbl(st.silo)) + ' خدت أسمنت أكتر من رصيده بـ ' + st.short + ' طن. يا إما فيه استلام متسجلش، يا إما عربيات اتعبّت من سايلو تاني ومكتوب عليها ' + esc(st.silo) + ' — راجع خانة السايلو.</span></div>';
+  if (!c) return '<b>' + esc(siloLbl(st.silo)) + ':</b> <span style="color:#c0392b">فاضي / مفيش رصيد متسجل</span>';
   var hot = st.change && c.tons <= warn;
-  return '<div style="' + (hot ? 'background:#fdecea;border-right:5px solid #c0392b;padding:6px' : '') + '"><b>سايلو ' + esc(st.silo) + ':</b> ' + lname(c) + ' — باقي ' + (st.short > 0 && st.total != null ? st.total : c.tons) + ' طن (~' + (st.short > 0 && st.total != null && c.tons > 0 ? Math.max(0, Math.round(c.m3 * st.total / c.tons)) : c.m3) + ' م³)' +
+  return '<div style="' + (hot ? 'background:#fdecea;border-right:5px solid #c0392b;padding:6px' : '') + '"><b>' + esc(siloLbl(st.silo)) + ':</b> ' + lname(c) + ' — باقي ' + (st.short > 0 && st.total != null ? st.total : c.tons) + ' طن (~' + (st.short > 0 && st.total != null && c.tons > 0 ? Math.max(0, Math.round(c.m3 * st.total / c.tons)) : c.m3) + ' م³)' +
     (st.short > 0 ? '<br><span style="font-size:12px;color:#b9770e">⚠️ ' + st.short + ' طن اتصرفوا من السايلو ده وهو فاضي على الدفتر — نوعهم «؟» ومخصومين من الرصيد</span>' : '') +
     (nx ? '<br><span class="muted">بعده: ' + st.layers.slice(1).map(function (l) { return lname(l) + ' ' + l.tons + ' طن'; }).join(' ← ') + '</span>' : '') +
     (hot ? '<br><b style="color:#c0392b">⚠️ النوع هيتغير بعد حوالي ' + c.m3 + ' م³ — بلّغ الفني</b>' : '') + '</div>';
@@ -1671,11 +1718,11 @@ function dispSiloNote(f) {
   if (!f.silo) return '<p class="muted" style="margin:4px 0">اكتب رقم السايلو عشان التطبيق يحسب الأسمنت.</p>';
   var bp = siloParts(f.silo);
   if (bp.length > 1) return '<p class="muted" style="margin:4px 0">🔀 خلطة سايلوهات: ' + bp.map(function (p) { var st = siloLocal(p.silo), c = st && st.layers[0];
-    return 'سايلو ' + esc(p.silo) + ' ' + p.pct + '% (' + (c ? lname(c) + ' — باقي ' + st.total + ' طن' : 'مفيهوش رصيد') + ')'; }).join(' + ') + '</p>';
-  var st = siloLocal(f.silo); if (!st) return '<p class="muted" style="margin:4px 0">سايلو ' + esc(f.silo) + ' مفيهوش رصيد متسجل.</p>';
+    return '' + esc(siloLbl(p.silo)) + ' ' + p.pct + '% (' + (c ? lname(c) + ' — باقي ' + st.total + ' طن' : 'مفيهوش رصيد') + ')'; }).join(' + ') + '</p>';
+  var st = siloLocal(f.silo); if (!st) return '<p class="muted" style="margin:4px 0">' + esc(siloLbl(f.silo)) + ' مفيهوش رصيد متسجل.</p>';
   var editing = S.disp.some(function (x) { return x.id === f.id && !x.synced; });
   var need = editing ? 0 : (+f.qty_m3 || 0) * kgOf(f.grade) / 1000, c = st.layers[0];
-  if (!c) return '<p style="color:#c0392b;margin:4px 0">⚠️ سايلو ' + esc(f.silo) + ' رصيده خلص' + (st.short > 0 ? ' — وبالسالب <b><span style="unicode-bidi:isolate;direction:ltr;display:inline-block">-' + st.short + '</span> طن</b>' : '') + '. متأكد إن العربية دي من سايلو ' + esc(f.silo) + '؟ لو أيوه يبقى فيه استلام متسجلش.</p>';
+  if (!c) return '<p style="color:#c0392b;margin:4px 0">⚠️ ' + esc(siloLbl(f.silo)) + ' رصيده خلص' + (st.short > 0 ? ' — وبالسالب <b><span style="unicode-bidi:isolate;direction:ltr;display:inline-block">-' + st.short + '</span> طن</b>' : '') + '. متأكد إن العربية دي من ' + esc(siloLbl(f.silo)) + '؟ لو أيوه يبقى فيه استلام متسجلش.</p>';
   if (st.change && need > c.tons + 0.05) return '<p style="background:#fdecea;padding:6px;margin:4px 0"><b>🔄 العربية دي هتبقى خليط:</b> ' + c.tons + ' طن ' + lname(c) + ' + ' + Math.round((need - c.tons) * 10) / 10 + ' طن ' + lname(st.layers[1]) + '. بلّغ فني الموقع إن الأسمنت اتغير.</p>';
   return '<p class="muted" style="margin:4px 0">الأسمنت: ' + lname(c) + ' — باقي بعد العربية دي ~' + Math.max(0, Math.round((c.tons - need) * 10) / 10) + ' طن' + (st.change ? ' وبعدها ' + lname(st.layers[1]) : '') + '</p>';
 }
@@ -1736,7 +1783,7 @@ function renderProdRep() {
   else {
     var R = repData.rep;
     h += '<!--CONF-->';
-    h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³' + (R.plant2 ? '<div class="muted" style="font-size:12px">م1 ' + (R.t1 || 0) + ' · م2 ' + (R.t2 || 0) + '</div>' : '') + '</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + (S.role === 'acct' ? ' يوم مأكد' : ' يوم من الشهر') + '</div>' : '') + '</div></div></div>' +
+    h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³' + (R.plant2 ? '<div class="muted" style="font-size:12px">سكوما ' + (R.t1 || 0) + ' · فروميكار ' + (R.t2 || 0) + '</div>' : '') + '</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + (S.role === 'acct' ? ' يوم مأكد' : ' يوم من الشهر') + '</div>' : '') + '</div></div></div>' +
       '<div class="card"><table style="width:100%;border-collapse:collapse;font-size:.9em"><tr style="background:#eef1f4"><th>العميل</th><th>الموقع</th><th>الجهد</th><th>م³</th><th>إضافة</th><th>المضخات</th></tr>' +
       R.rows.map(function (g) {
         return '<tr style="border-bottom:1px solid #eee;cursor:pointer" data-c="' + esc(g.fullClient || g.client) + '"' + (S.role === 'acct' ? '' : ' onclick="dlGo(repDate,this.dataset.c)"') + '><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.grade && g.cement ? g.grade + '/' + g.cement : (g.grade || g.mix || '')) + ((g.ord || 1) > 1 || R.rows.some(function (x) { return x !== g && x.client === g.client && x.site === g.site && x.mix === g.mix && (x.ord || 1) !== (g.ord || 1); }) ? '<br><span class="muted">طلبية ' + (g.ord || 1) + '</span>' : '') + '</td><td><b>' + g.qty + '</b>' + (R.plant2 ? '<div class="muted" style="font-size:11px;white-space:nowrap">م1 ' + (g.q1 || 0) + ' · م2 ' + (g.q2 || 0) + '</div>' : '') + '</td><td>' + esc(g.adm) + (g.adm2 ? '<br><span class="muted">+ ' + esc(g.adm2) + ' ' + esc(g.admT2 || '') + '</span>' : '') + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
@@ -2660,9 +2707,9 @@ function dsFix() {
   var a = prompt('السايلو اللي متسجل غلط في الخروج:', '2'); if (!a) return; var b = prompt('السايلو الصح:', '3'); if (!b) return;
   var q = { op: 'dsilo', from: f.trim(), to: t.trim(), s1: a.trim(), s2: b.trim() }; q.op = 'cemdisp';
   whCall(q).then(function (r) { if (!r || !r.dsPrev) return;
-    if (!r.dsPrev.n) return alert('مفيش خروجات على سايلو ' + q.s1 + ' في الوقت ده');
-    if (!confirm(r.dsPrev.n + ' عربية (' + r.dsPrev.m3 + ' م³ = ' + r.dsPrev.tons + ' طن أسمنت) متسجلة على سايلو ' + q.s1 + ' من ' + q.from + ' لـ ' + q.to + '.\n\nتنقلهم لسايلو ' + q.s2 + '؟ (الاستهلاك الكلي مش بيتغير — رصيد السايلوهات بس)')) return;
-    q.apply = 1; whCall(q).then(function (r2) { if (r2 && r2.dsDone) alert('✅ اتنقل ' + r2.dsDone.n + ' عربية (' + r2.dsDone.tons + ' طن) لسايلو ' + q.s2); });
+    if (!r.dsPrev.n) return alert('مفيش خروجات على ' + siloLbl(q.s1) + ' في الوقت ده');
+    if (!confirm(r.dsPrev.n + ' عربية (' + r.dsPrev.m3 + ' م³ = ' + r.dsPrev.tons + ' طن أسمنت) متسجلة على ' + siloLbl(q.s1) + ' من ' + q.from + ' لـ ' + q.to + '.\n\nتنقلهم لسايلو ' + q.s2 + '؟ (الاستهلاك الكلي مش بيتغير — رصيد السايلوهات بس)')) return;
+    q.apply = 1; whCall(q).then(function (r2) { if (r2 && r2.dsDone) alert('✅ اتنقل ' + r2.dsDone.n + ' عربية (' + r2.dsDone.tons + ' طن) لـ ' + siloLbl(q.s2)); });
   });
 }
 // ===================== 📋 كل استلامات الأسمنت (للتصحيح) — المحطتين، أي فترة =====================
@@ -2671,7 +2718,7 @@ function celLoad() { if (!cel.from) cel.from = today().slice(0, 8) + '01'; if (!
   api({ action: 'wh', code: S.code, op: 'cemlist', from: cel.from, to: cel.to, plant: cel.plant || '' }).then(function (r) { cel.list = r && r.ok ? r.cemList : []; if (r && !r.ok) toast('❌ ' + (r.error || '')); renderWh(); }).catch(function () { cel.list = []; toast('مشكلة في النت'); renderWh(); }); }
 function celSave(cancel) { var m = cel.ed; if (!m) return; var g = function (k) { var e = document.getElementById('cel_' + k); return e ? String(e.value).trim() : ''; };
   var b = { action: 'wh', code: S.code, op: 'cemedit', id: m.id };
-  if (cancel) { if (!confirm('تلغي استلام ' + m.tons + ' طن (سايلو ' + m.silo + ' يوم ' + m.date + ')؟ رصيد السايلو هيتعدل.')) return; b.cancel = 1; }
+  if (cancel) { if (!confirm('تلغي استلام ' + m.tons + ' طن (' + siloLbl(m.silo) + ' يوم ' + m.date + ')؟ رصيد السايلو هيتعدل.')) return; b.cancel = 1; }
   else { b.silo = g('silo'); b.tons = g('tons').replace(',', '.'); b.date = g('date'); b.time = g('time'); b.type = g('type'); b.source = g('src');
     if (!b.silo || !(+b.tons > 0)) return alert('اختار السايلو واكتب الوزن');
     if (+b.tons > 100 && !confirm(b.tons + ' طن في نقلة واحدة؟ (لو بالكيلو اقسم على 1000)')) return; }
@@ -2682,7 +2729,7 @@ function celHtml() {
   if (!cel.open) return '<div style="padding:0 10px 8px"><button class="btn l" style="width:100%" onclick="cel.open=true;celLoad()">📋 كل استلامات الأسمنت — تعديل أو إلغاء (المحطتين، أي فترة)</button></div>';
   var h = '<div class="card" style="padding:0;border:2px solid #1f4e78"><div style="padding:8px 12px;font-weight:bold;background:#eef4fb;display:flex;justify-content:space-between"><span>📋 استلامات الأسمنت</span><button class="btn l mini" style="width:auto" onclick="cel.open=false;cel.ed=null;renderWh()">✕</button></div><div style="padding:8px 10px">' +
     '<div class="g2"><input type="date" value="' + esc(cel.from) + '" onchange="cel.from=this.value;celLoad()"><input type="date" value="' + esc(cel.to) + '" max="' + esc(today()) + '" onchange="cel.to=this.value;celLoad()"></div>' +
-    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px">' + [[0, 'المحطتين'], [1, '🏭 محطة 1'], [2, '🏭 محطة 2']].map(function (p) { return '<button class="btn ' + (cel.plant === p[0] ? 'g' : 'l') + '" style="padding:6px" onclick="cel.plant=' + p[0] + ';celLoad()">' + p[1] + '</button>'; }).join('') + '</div></div>';
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px">' + [[0, 'المحطتين'], [1, '🏭 سكوما'], [2, '🏭 فروميكار']].map(function (p) { return '<button class="btn ' + (cel.plant === p[0] ? 'g' : 'l') + '" style="padding:6px" onclick="cel.plant=' + p[0] + ';celLoad()">' + p[1] + '</button>'; }).join('') + '</div></div>';
   if (!cel.list) return h + '<p class="center muted">⏳</p></div>';
   if (!cel.list.length) return h + '<p class="center muted" style="padding:10px">مفيش استلامات في الفترة دي</p></div>';
   var tot = cel.list.filter(function (m) { return !m.cancelled; }).reduce(function (a, m) { return a + (+m.tons || 0); }, 0);
@@ -2692,7 +2739,7 @@ function celHtml() {
     var ed = cel.ed && cel.ed.id === m.id;
     var row = '<div style="padding:7px 12px;border-top:1px solid #eee;font-size:14px' + (m.cancelled ? ';opacity:.5;text-decoration:line-through' : '') + '">' +
       (!m.cancelled && !ed ? '<span style="float:left"><button class="mini" onclick="cel.ed=(cel.list||[]).filter(function(x){return x.id===\'' + esc(m.id) + '\'})[0];renderWh()">✏️</button></span>' : '') +
-      '<b>' + esc(m.tons) + ' طن</b> ← سايلو <b>' + esc(m.silo) + '</b> <span class="st ' + (m.plant === 2 ? 'b' : 'f') + '" style="font-size:11px">م' + m.plant + '</span> · ' + esc(m.type || '') + ' · ' + esc(m.source || '') +
+      '<b>' + esc(m.tons) + ' طن</b> ← <b>' + esc(siloLbl(m.silo)) + '</b> · ' + esc(m.type || '') + ' · ' + esc(m.source || '') +
       '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time) + (m.bill ? ' · بوليصة ' + esc(m.bill) : '') + ' · ' + esc(m.by || '') + (m.edBy ? ' · ✏️ ' + esc(m.edBy) : '') + (m.cancelled ? ' · ملغي' : '') + '</span></div>';
     if (!ed) return row;
     return row + '<div style="padding:8px 12px;background:#fff8e1;border-top:1px dashed #e0c060">' +
@@ -2957,7 +3004,7 @@ function whRawHtml(d) {
       (x.lastCount ? '<div class="muted" style="font-size:12px">آخر جرد ' + esc(x.lastCount.date) + ': فعلي ' + x.lastCount.act + ' / دفتري ' + x.lastCount.book + '</div>' : '') + '</div>';
   }).join('') + '<p class="muted" style="font-size:12px;margin:4px 0 0">الاستهلاك = الإنتاج × كمية الخامة في خلطة QC-F-25.</p></div>';
   if ((d.silos || []).length || (d.admix || []).length) h += '<div class="card"><h3 style="margin-top:0">🏭 الأسمنت والإضافات</h3>' +
-    (d.silos || []).map(function (x) { var l = x.layers[0]; return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eee"><span><b>سايلو ' + esc(x.silo) + '</b> <span class="muted" style="font-size:13px">' + (l ? esc((l.source || '') + ' ' + (l.type || '')) : 'فاضي') + (x.layers[1] ? ' + ' + esc(x.layers[1].type || '') : '') + '</span></span><b>' + whNum(x.total) + ' طن</b></div>'; }).join('') +
+    (d.silos || []).map(function (x) { var l = x.layers[0]; return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eee"><span><b>' + esc(siloLbl(x.silo)) + '</b> <span class="muted" style="font-size:13px">' + (l ? esc((l.source || '') + ' ' + (l.type || '')) : 'فاضي') + (x.layers[1] ? ' + ' + esc(x.layers[1].type || '') : '') + '</span></span><b>' + whNum(x.total) + ' طن</b></div>'; }).join('') +
     (d.admix || []).filter(function (a) { return a.kg; }).map(function (a) { return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eee"><span><b>🧴 ' + esc(a.type) + '</b></span><b>' + whNum(a.kg) + ' كجم <span class="muted" style="font-weight:normal;font-size:12px">≈ ' + whNum(a.l) + ' لتر</span></b></div>'; }).join('') + '</div>';
   h += '<div class="g2" style="padding:0 10px"><button class="btn g" onclick="whNew(\'raw\',\'توريد\')">🚛 توريد (خامات / أسمنت / إضافات)</button>' + (d.boss ? '<button class="btn l" onclick="whNew(\'raw\',\'جرد\')">📏 جرد</button>' : '<span></span>') + '</div>';
   if (d.boss) h += '<div class="g2" style="padding:6px 10px 0"><button class="btn l" onclick="whNew(\'raw\',\'بداية\')">📌 بداية مدة</button><button class="btn l" onclick="whMatAdd()">➕ خامة جديدة</button></div>';
@@ -2973,7 +3020,7 @@ function whRawHtml(d) {
   h += '</div>';
   h += whMovesHtml((d.rawMoves || []).filter(function (m) { return m.mat !== 'سولار'; }).map(function (m) { return { id: m.id, t: (m.kind === 'توريد' ? '🚛 ' : m.kind === 'جرد' ? '📏 ' : '📌 ') + m.kind + ' ' + m.mat + ' — ' + m.tons + ' طن' + (m.sup ? ' · ' + m.sup : '') + (m.ticket ? ' · كارتة ' + m.ticket : '') + (m.pol ? ' · بوليصة ' + m.pol : ''), sub: m.date + ' ' + m.time + ' · ' + m.by, c: m.cancelled, by: m.by, date: m.date, op: 'rawcancel' }; }));
   var canCE = (S.mgr || S.role === 'stmgr' || (whD && whD.canRaw)) && !S.guest;
-  var cm = (d.cemMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">' + (canCE && m.id ? '<span style="float:left"><button class="mini" onclick="cemEdit(\'' + m.id + '\',\'' + esc(m.silo) + '\',' + m.tons + ')">✏️</button> <button class="mini del" onclick="cemEdit(\'' + m.id + '\',\'\',0,1)">✕</button></span>' : '') + '🏭 أسمنت سايلو ' + esc(m.silo) + ' — ' + m.tons + ' طن ' + esc((m.source || '') + ' ' + (m.type || '')) + (m.bill ? ' · ' + esc(m.bill) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · سجّله ' + m.by) + (m.edBy ? ' · ✏️ عدّله ' + esc(m.edBy) : '') + '</span></div>'; })
+  var cm = (d.cemMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">' + (canCE && m.id ? '<span style="float:left"><button class="mini" onclick="cemEdit(\'' + m.id + '\',\'' + esc(m.silo) + '\',' + m.tons + ')">✏️</button> <button class="mini del" onclick="cemEdit(\'' + m.id + '\',\'\',0,1)">✕</button></span>' : '') + '🏭 أسمنت ' + esc(siloLbl(m.silo)) + ' — ' + m.tons + ' طن ' + esc((m.source || '') + ' ' + (m.type || '')) + (m.bill ? ' · ' + esc(m.bill) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · سجّله ' + m.by) + (m.edBy ? ' · ✏️ عدّله ' + esc(m.edBy) : '') + '</span></div>'; })
     .concat((d.admMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">🧴 إضافات ' + esc(m.type) + ' — ' + m.qty + ' ' + esc(m.unit) + (m.note ? ' · ' + esc(m.note) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · ' + m.by) + '</span></div>'; }));
   h += celHtml();
   if (S.mgr && !S.guest) h += '<div style="padding:0 10px 8px"><button class="btn l" onclick="dsFix()">🔁 تصحيح السايلو في الخروجات (المشرف اختار سايلو غلط)</button></div>';
@@ -3344,7 +3391,7 @@ function renderAdmForm() {
   var jard = f.kind === 'جرد', book = ((S.admix || []).filter(function (a) { return a.type === f.type; })[0] || {});
   document.getElementById('app').innerHTML = '<div class="card"><h3>' + (jard ? '📏 تصحيح رصيد إضافة' : '🧴 توريد إضافات') + '</h3>' +
     (jard ? '<p class="muted">اكتب الموجود فعلاً في التنك. الدفتري دلوقتي: <b>' + (book.l != null ? book.l + ' لتر (' + book.kg + ' كجم)' : '—') + '</b></p>' : '') + '<div class="g2">' +
-    '<div><label>نوع الإضافة</label><select onchange="admType(this.value)">' + t.map(function (x) { return '<option' + (x === f.type ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '<option value="__new">➕ نوع جديد…</option></select></div>' +
+    '<div><label>نوع الإضافة</label><select onchange="admType(this.value)">' + t.map(function (x) { return '<option value="' + esc(x) + '"' + (x === f.type ? ' selected' : '') + '>' + esc(tankLbl(x)) + '</option>'; }).join('') + '<option value="__new">➕ نوع جديد…</option></select></div>' +
     '<div><label>الوحدة</label><select onchange="admForm.unit=this.value;renderAdmForm()"><option' + (f.unit === 'كجم' ? ' selected' : '') + '>كجم</option><option' + (f.unit === 'لتر' ? ' selected' : '') + '>لتر</option></select></div>' +
     '<div><label>' + (jard ? 'الموجود فعلاً' : 'الكمية') + '</label><input inputmode="decimal" value="' + esc(f.qty) + '" onchange="admForm.qty=this.value;renderAdmForm()"></div>' +
     '<div><label>الوقت</label><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" data-t value="' + esc(f.time) + '" onchange="admForm.time=this.value"></div></div>' +
@@ -3388,9 +3435,9 @@ function renderCount() {
   document.getElementById('app').innerHTML = '<div class="card"><h3>' + (op ? '📌 بداية المدة' : '📋 الجرد (الفعلي)') + '</h3><p class="muted">' + (op ? 'اكتب الرصيد اللي هتبدأ منه المدة (عادة أول الشهر). بيتحسب من الساعة 12 بالليل (00:00) أول اليوم — يعني كل العربيات والتوريد من بعد 12 بالليل بيتحسبوا عليه. الدفتري = البداية + التوريد − استهلاك العربيات.' : 'اكتب الموجود فعلاً. اللي تسيبه فاضي مش بيتجرد. الدفتري محسوب من بداية المدة ومش بيتغيّر بالجرد — الفرق بيبان عجز أو زيادة.') + '</p>' +
     (op ? '<div class="g2"><div><label>التاريخ</label><input type="date" value="' + esc(f.date) + '" onchange="countForm.date=this.value"></div><div class="tm"><label>الساعة</label><input type="text" inputmode="numeric" maxlength="5" data-t value="' + esc(f.time) + '" onchange="countForm.time=this.value"></div></div>' : '') +
     [1, 2].map(function (pl) {
-      var sl = f.silos.map(function (x, i) { return plantOf(x.silo) === pl ? row('سايلو ' + esc(x.silo), x.book, 'طن', 'countForm.silos[' + i + '].tons', x.tons) : ''; }).join('');
-      var ad = f.admix.map(function (x, i) { return (/^م2/.test(x.type) ? 2 : 1) === pl ? row(esc(x.type), x.book, 'لتر', 'countForm.admix[' + i + '].l', x.l) : ''; }).join('');
-      return '<div style="margin-top:10px;padding:6px 8px;background:#eef3f9;border-radius:8px;font-weight:bold">🏭 ' + (pl === 1 ? 'B.P1 — المحطة 1' : 'B.P2 — المحطة 2') + '</div>' +
+      var sl = f.silos.map(function (x, i) { return plantOf(x.silo) === pl ? row('' + esc(siloLbl(x.silo)), x.book, 'طن', 'countForm.silos[' + i + '].tons', x.tons) : ''; }).join('');
+      var ad = f.admix.map(function (x, i) { return (/^م2/.test(x.type) ? 2 : 1) === pl ? row(esc(tankLbl(x.type)), x.book, 'لتر', 'countForm.admix[' + i + '].l', x.l) : ''; }).join('');
+      return '<div style="margin-top:10px;padding:6px 8px;background:#eef3f9;border-radius:8px;font-weight:bold">🏭 ' + plantLbl(pl) + '</div>' +
         '<h4 style="margin:6px 0 2px">الأسمنت (طن)</h4>' + (sl || '<p class="muted">مفيش سايلوهات</p>') + '<h4 style="margin:8px 0 2px">الإضافات (لتر)</h4>' + (ad || '<p class="muted">مفيش إضافات</p>');
     }).join('') +
     '</div><div class="bar"><button class="btn l" style="width:32%" onclick="countForm=null;renderSilo()">رجوع</button><button class="btn g" onclick="saveCount()">' + (op ? '✅ حفظ بداية المدة' : '✅ حفظ الجرد') + '</button></div>';
@@ -3472,7 +3519,7 @@ function syncSilo(force) {
   api({ action: 'silo', code: S.code, items: pend }).then(function (r) {
     if (!r || !r.ok) return toast('⚠️ ' + ((r && r.error) || 'مشكلة'));
     pend.forEach(function (d) { d.synced = true; }); S.siloQ = (S.siloQ || []).filter(function (d) { return !d.synced; });
-    if (pend.length) { S.siloLock = Date.now(); toast('✅ اتحفظ على السيرفر: ' + pend.map(function (d) { var x = (r.silos || []).filter(function (y) { return String(y.silo) === String(d.silo); })[0]; return 'سايلو ' + d.silo + (x ? ' = ' + x.total + ' طن' : ''); }).join(' · ')); }
+    if (pend.length) { S.siloLock = Date.now(); toast('✅ اتحفظ على السيرفر: ' + pend.map(function (d) { var x = (r.silos || []).filter(function (y) { return String(y.silo) === String(d.silo); })[0]; return siloLbl(d.silo) + (x ? ' = ' + x.total + ' طن' : ''); }).join(' · ')); }
     S.siloSt = r.silos || []; if (r.admix) S.admix = r.admix; if (r.admTypes) S.admTypes = r.admTypes; siloMoves = r.moves || []; if (r.siloPend) S.siloPend = r.siloPend; if (r.siloWarn) S.siloWarn = r.siloWarn; save();
     if (view === 'silo' && !siloForm) renderSilo(); else if (view === 'home') render();
   }).catch(function () { setNet(); });
@@ -3483,7 +3530,7 @@ function siloPendCard() {
   return '<div class="card" style="border:2px solid #e67e22;padding:0"><div style="padding:8px 12px;font-weight:bold;background:#fff4e5">📏 تصحيح سايلو مستني اعتمادك (' + P.length + ') — مش متحسب في الرصيد لحد ما توافق</div>' +
     P.map(function (m) {
       var d = m.book !== undefined && m.book !== null ? Math.round((m.tons - m.book) * 10) / 10 : null;
-      return '<div style="padding:8px 12px;border-bottom:1px solid #eee"><b>سايلو ' + esc(m.silo) + ' = ' + m.tons + ' طن</b> <span class="muted">(' + (m.kind === 'بداية' ? 'بداية مدة' : 'جرد') + ')</span>' +
+      return '<div style="padding:8px 12px;border-bottom:1px solid #eee"><b>' + esc(siloLbl(m.silo)) + ' = ' + m.tons + ' طن</b> <span class="muted">(' + (m.kind === 'بداية' ? 'بداية مدة' : 'جرد') + ')</span>' +
         (d !== null ? '<br><span class="muted">الرصيد دلوقتي ' + m.book + ' طن ← ' + (d > 0 ? 'هيزود ' + d : d < 0 ? 'هينقّص ' + (-d) : 'مفيش فرق') + '</span>' : '') +
         '<br><span class="muted">' + esc(m.by) + ' · ' + esc(m.date + ' ' + m.time) + (m.note ? ' · ' + esc(m.note) : '') + '</span>' +
         '<div class="g2" style="margin-top:6px"><button class="btn g mini" onclick="siloAppr(\'' + esc(m.id) + '\',true)">✅ اعتماد</button><button class="btn r mini" onclick="siloAppr(\'' + esc(m.id) + '\',false)">✕ إلغاء</button></div></div>';
@@ -3505,9 +3552,9 @@ function renderSilo() {
   var h = siloPendCard() + (countResult && Date.now() - countResult.at < 15 * 60000 ? countResult.html : '') + '<div style="padding:10px 10px 0"><button class="btn g big" style="width:100%" onclick="newCount()">📋 الجرد اليومي (كل الخامات)</button></div>' +
     '<div style="padding:8px 10px 0" class="g2"><button class="btn" style="background:#5b2c83" onclick="showBook()">📊 الدفتري والفعلي</button><button class="btn l" onclick="newCount(\'بداية\')">📌 بداية المدة</button></div>' +
     '<div style="padding:8px 10px" class="g2"><button class="btn l" onclick="newSilo(\'استلام\')">🚛 استلام أسمنت</button><button class="btn l" onclick="newSilo(\'جرد\')">📏 تصحيح سايلو</button><button class="btn l" onclick="newAdm(\'توريد\')">🧴 توريد إضافات</button><button class="btn l" onclick="newAdm(\'جرد\')">📏 تصحيح إضافة</button></div>' +
-    siloCards(false) + admCards() + (pend.length ? '<p class="center muted">⏳ ' + pend.length + ' حركة مستنية نت</p>' : '') +
+    siloViz() + siloCards(false) + admCards() + (pend.length ? '<p class="center muted">⏳ ' + pend.length + ' حركة مستنية نت</p>' : '') +
     '<div class="card"><h3>آخر الحركات</h3>' + (siloMoves.length ? siloMoves.map(function (m) {
-      return '<div style="border-bottom:1px solid #eee;padding:6px 0' + (m.cancelled ? ';opacity:.5;text-decoration:line-through' : '') + '">' + (m.pend ? '<span class="st p">🕓 مستني اعتماد المدير</span> ' : m.cancelled ? '<span class="st p">✕ ملغي</span> ' : '') + (m.kind === 'بداية' ? '📌 بداية مدة' : m.kind === 'جرد' ? '📏 جرد' : (m.adm ? '🧴 توريد' : '🚛 استلام')) + ' — ' + (m.adm ? '' : 'سايلو ') + esc(m.silo) + ': <b>' + m.tons + ' ' + (m.unit || 'طن') + '</b> ' + esc((m.source || '') + ' ' + (m.type || '')) +
+      return '<div style="border-bottom:1px solid #eee;padding:6px 0' + (m.cancelled ? ';opacity:.5;text-decoration:line-through' : '') + '">' + (m.pend ? '<span class="st p">🕓 مستني اعتماد المدير</span> ' : m.cancelled ? '<span class="st p">✕ ملغي</span> ' : '') + (m.kind === 'بداية' ? '📌 بداية مدة' : m.kind === 'جرد' ? '📏 جرد' : (m.adm ? '🧴 توريد' : '🚛 استلام')) + ' — ' + esc(m.adm ? tankLbl(m.silo) : siloLbl(m.silo)) + ': <b>' + m.tons + ' ' + (m.unit || 'طن') + '</b> ' + esc((m.source || '') + ' ' + (m.type || '')) +
         '<br><span class="muted">' + esc(m.date + ' ' + m.time) + ' · ' + esc(m.by) + (m.bill ? ' · بوليصة ' + esc(m.bill) : '') + (m.note ? ' · ' + esc(m.note) : '') + '</span></div>';
     }).join('') : '<p class="muted">' + (navigator.onLine ? '…' : 'محتاج نت') + '</p>') + '</div>' +
     '<p class="muted" style="padding:0 14px">الحساب: كل عربية بتخصم (الكمية × أسمنت الرتبة) من السايلو اللي اتكتب في خروجها، واللي دخل الأول بيتصرف الأول. ده تقدير — اعمل جرد كل فترة (أو لما السايلو يفضى) عشان يتظبط.</p>' +
@@ -3526,8 +3573,8 @@ function renderSiloForm() {
   var h = '<div class="card"><h3>' + (jard ? '📏 جرد / تصحيح رصيد' : '🚛 استلام أسمنت') + '</h3>' +
     (jard ? '<p class="muted">اكتب الموجود فعلاً في السايلو بالطن (من المقياس أو بعد ما يفضى = 0). التطبيق بيظبط الحساب على الرقم ده.</p>' : '') +
     '<label>السايلو</label><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + siloNames().map(function (x) { var on = String(f.silo) === String(x);   // 🛢 أزرار السايلوهات بدل الكتابة
-      return '<button class="btn ' + (on ? 'g' : 'l') + '" style="width:auto;min-width:64px;padding:10px 12px;font-size:16px" data-s="' + esc(x) + '" onclick="siloForm.silo=this.dataset.s;renderSilo()">' + (on ? '✓ ' : '') + 'سايلو ' + esc(x) + '</button>'; }).join('') + '</div>' +
-    '<div class="g2"><div><label>اختيار السايلو</label><div style="padding:10px 4px;font-weight:bold">' + (f.silo ? 'سايلو ' + esc(f.silo) : '<span style="color:#c0392b">اختار من فوق</span>') + '</div></div>' +
+      return '<button class="btn ' + (on ? 'g' : 'l') + '" style="width:auto;min-width:64px;padding:10px 12px;font-size:16px" data-s="' + esc(x) + '" onclick="siloForm.silo=this.dataset.s;renderSilo()">' + (on ? '✓ ' : '') + '' + esc(siloLbl(x)) + '</button>'; }).join('') + '</div>' +
+    '<div class="g2"><div><label>اختيار السايلو</label><div style="padding:10px 4px;font-weight:bold">' + (f.silo ? '' + esc(siloLbl(f.silo)) : '<span style="color:#c0392b">اختار من فوق</span>') + '</div></div>' +
     inp('tons', jard ? 'الموجود فعلاً (طن)' : 'الكمية (طن)', 'inputmode="decimal"') +
     '<div><label>المصنع</label><select onchange="siloForm.source=this.value">' + csrcOpts(f.source) + '</select></div>' +
     '<div><label>نوع الأسمنت</label><select onchange="siloForm.type=this.value">' + ctypeOpts(f.type) + '</select></div>' +
@@ -3554,7 +3601,7 @@ function saveSiloForm() { if (gNo()) return;
   if (f.kind === 'استلام') st.total = Math.round(((+st.total || 0) + t) * 10) / 10;
   save(); siloForm = null; renderSilo(); syncSilo(false);
   if (f.kind === 'جرد' && !S.mgr) return toast('📏 التصحيح اتبعت للمدير — مش هيتحسب في الرصيد غير لما يوافق');
-  toast(navigator.onLine ? '⏳ بيتحفظ… سايلو ' + f.silo + ' = ' + (f.kind === 'جرد' ? t : st.total) + ' طن' : '📴 اتحفظ — هيتبعت أول ما النت يرجع');
+  toast(navigator.onLine ? '⏳ بيتحفظ… ' + siloLbl(f.silo) + ' = ' + (f.kind === 'جرد' ? t : st.total) + ' طن' : '📴 اتحفظ — هيتبعت أول ما النت يرجع');
 }
 
 // ===================== المشرف: خروج العربيات =====================
@@ -3577,15 +3624,15 @@ function renderSup() {
   if (supForm) return renderSupForm();
   setTimeout(function () { try { pullCurSilo(); } catch (e) {} }, 300);
   var cbN = S.cubeDue || 0, cbBtn = '<button class="btn l" style="position:relative" onclick="openCubes()">🧱 المكعبات' + (cbN ? ' <b style="background:#c0392b;color:#fff;border-radius:10px;padding:0 7px;font-size:13px">' + cbN + '</b>' : '') + '</button>';
-  var swBtn = '<button class="btn l" style="width:100%;background:#fff4e5;color:#8a4b00" onclick="siloSwitch()">🏭 ' + (hasP2() ? 'م1: ' : '') + 'شغالين من سايلو <b>' + esc(siloTxt(S.curSilo && S.curSilo.s) || '—') + '</b>' + (siloMapTxt() ? ' + <b>' + esc(siloMapTxt()) + '</b>' : '') + ' · 🔄 تغيير</button>' +
-    (hasP2() ? '<button class="btn l" style="width:100%;margin-top:6px;background:#e8f4fd;color:#1f4e78" onclick="siloSwitch(2)">🏭 م2: شغالين من سايلو <b>' + esc(siloTxt(curOf(2).s) || '—') + '</b>' + (siloMapTxt(2) ? ' + <b>' + esc(siloMapTxt(2)) + '</b>' : '') + ' · 🔄 تغيير</button>' : '');
+  var swBtn = '<button class="btn l" style="width:100%;background:#fff4e5;color:#8a4b00" onclick="siloSwitch()">🏭 ' + (hasP2() ? 'سكوما: ' : '') + 'شغالين من <b>' + esc(siloTxt(S.curSilo && S.curSilo.s) || '—') + '</b>' + (siloMapTxt() ? ' + <b>' + esc(siloMapTxt()) + '</b>' : '') + ' · 🔄 تغيير</button>' +
+    (hasP2() ? '<button class="btn l" style="width:100%;margin-top:6px;background:#e8f4fd;color:#1f4e78" onclick="siloSwitch(2)">🏭 فروميكار: شغالين من <b>' + esc(siloTxt(curOf(2).s) || '—') + '</b>' + (siloMapTxt(2) ? ' + <b>' + esc(siloMapTxt(2)) + '</b>' : '') + ' · 🔄 تغيير</button>' : '');
   var h;
   if (S.mgr) {   // المدير: 4 أقسام بشريط تحت — التشغيل هو الرئيسية
     var sec = function (t, body) { return '<div class="card" style="padding:10px"><div class="muted" style="font-weight:bold;margin-bottom:6px">' + t + '</div>' + body + '</div>'; };
     var tab = S.mgrTab || 'ops';
     if (tab !== 'ops') {
       var body = tab === 'rep' ? sec('📊 التقارير والجودة', '<div class="g2"><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '<button class="btn l" onclick="openMDisp()">🚚 كل خروج اليوم</button><button class="btn l" onclick="openAct()">📜 سجل النشاط</button><button class="btn l" onclick="exOpen()">👷 متابعة العربيات لحظي</button></div>') + dayPrintCard()
-        : tab === 'stock' ? sec('🏭 المخزون والخلطات', '<div class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openWh()">🏗 المخزن: الخامات وقطع الغيار والمستخلص</button></div>') + siloCards(true)
+        : tab === 'stock' ? sec('🏭 المخزون والخلطات', '<div class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openWh()">🏗 المخزن: الخامات وقطع الغيار والمستخلص</button></div>') + siloViz() + siloCards(true)
         : sec('👁 شوف البرنامج كأنك…', '<p class="muted" style="margin:0 0 6px;font-size:13px">عشان تشوف كل شاشة زي ما صاحبها شايفها. أي حاجة تسجّلها في المعاينة بتتسجل باسمك.</p><div class="g3">' +
             [['tech', '👷 فني'], ['sup', '🧑‍💼 مشرف'], ['store', '📦 أمين مخزن'], ['maint', '🔧 مدير صيانة'], ['stmgr', '🏭 مدير محطة'], ['view', '🏢 الإدارة (عرض)']].map(function (r) { return '<button class="btn l mini" onclick="previewAs(\'' + r[0] + '\')">' + r[1] + '</button>'; }).join('') + '</div>') +
           sec('⚙️ الإدارة', '<button class="btn l" style="width:100%;background:#e3f1e6" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات · الأسمنت</button>') +
@@ -3736,7 +3783,7 @@ function dashCard() {
     var c = st.layers[0], cpo = curOf(plantOf(st.silo)), mp = cpo.map || {}, mg = Object.keys(mp).filter(function (k) { return siloParts(mp[k]).some(function (p) { return p.silo === String(st.silo); }); }).map(function (k) { var mm = mixBy(k); return mm ? mm.grade + '/' + mm.cement : k; }),
       cp = siloParts(String(cpo.s || '')).filter(function (p) { return p.silo === String(st.silo); })[0], on = !!cp || mg.length, low = (+st.total || 0) <= (+S.siloWarn || 5);
     return hd + '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;margin:3px 0;border-radius:8px;' + (on ? 'background:#e8f5e9;border:2px solid #27ae60' : 'background:#f6f8fa') + '">' +
-      '<div><b>سايلو ' + esc(st.silo) + '</b>' + (on ? ' <span class="st f" style="font-size:11px">▶ شغالين منه' + (cp && cp.pct < 100 ? ' ' + cp.pct + '%' : '') + (mg.length ? ' — ' + esc(mg.join('، ')) : (Object.keys(mp).length ? ' — الباقي' : '')) + '</span>' : '') + '<br><span class="muted" style="font-size:13px">' + (c ? lname(c) : 'فاضي') + (st.layers[1] ? ' ← بعده ' + lname(st.layers[1]) : '') + '</span></div>' +
+      '<div><b>' + esc(siloLbl(st.silo)) + '</b>' + (on ? ' <span class="st f" style="font-size:11px">▶ شغالين منه' + (cp && cp.pct < 100 ? ' ' + cp.pct + '%' : '') + (mg.length ? ' — ' + esc(mg.join('، ')) : (Object.keys(mp).length ? ' — الباقي' : '')) + '</span>' : '') + '<br><span class="muted" style="font-size:13px">' + (c ? lname(c) : 'فاضي') + (st.layers[1] ? ' ← بعده ' + lname(st.layers[1]) : '') + '</span></div>' +
       '<b style="font-size:17px;color:' + (low ? '#c0392b' : '#1f4e78') + '">' + (c ? (Math.round((+st.total || 0) * 10) / 10) + ' طن' : (st.short > 0 ? '-' + st.short + ' طن' : '0')) + '</b></div>';
   }).join('') : '<p class="muted" style="margin:4px 0">مفيش رصيد سايلوهات متسجل</p>';
   // الإضافات
@@ -3896,13 +3943,13 @@ function renderSiloSwitch() {
   document.getElementById('app').innerHTML = tabs + '<div class="card"><h3>🔄 تغيير السايلو — محطة ' + (swF.pl || 1) + '</h3><p class="muted">اختار السايلو اللي المحطة بتعبّي منه دلوقتي — كل العربيات الجديدة هتتكتب عليه لوحدها (لكل المشرفين).</p>' +
     '<label>شغالين دلوقتي من سايلو</label><select onchange="swF.to=this.value;renderSiloSwitch()"><option value="">— اختار —</option>' + opt(swF.to) + '</select>' +
     '<label class="chk" style="margin-top:12px"><input type="checkbox" ' + (swF.mixOn ? 'checked' : '') + ' onchange="swF.mixOn=this.checked;renderSiloSwitch()"> 🔀 بنخلط مع سايلو تاني بنسبة</label>' +
-    (swF.mixOn ? '<div class="g2" style="margin-top:6px"><div><label>نسبة سايلو ' + esc(swF.to || 'الأول') + ' %</label><input type="number" inputmode="numeric" min="1" max="99" value="' + esc(swF.p1) + '" onchange="swF.p1=Math.min(99,Math.max(1,+this.value||50));renderSiloSwitch()"></div>' +
+    (swF.mixOn ? '<div class="g2" style="margin-top:6px"><div><label>نسبة ' + esc(swF.to ? siloLbl(swF.to) : 'السايلو الأول') + ' %</label><input type="number" inputmode="numeric" min="1" max="99" value="' + esc(swF.p1) + '" onchange="swF.p1=Math.min(99,Math.max(1,+this.value||50));renderSiloSwitch()"></div>' +
       '<div><label>مع سايلو (' + (100 - (+swF.p1 || 50)) + '%)</label><select onchange="swF.to2=this.value;renderSiloSwitch()"><option value="">— اختار —</option>' + opt(swF.to2) + '</select></div></div>' +
       (swF.to && swF.to2 ? '<p style="margin:6px 0 0;font-weight:700;color:#1f4e78">كل عربية: ' + esc(siloTxt(swTarget())) + ' — والأسمنت بيتخصم من السايلوهين بالنسبة دي</p>' : '') : '') +
     '<label class="chk" style="margin-top:14px"><input type="checkbox" ' + (swF.fix ? 'checked' : '') + ' onchange="swF.fix=this.checked;renderSiloSwitch()"> وكمان صحّح عربيات النهارده اللي اتسجلت على سايلو غلط</label>' +
     (swF.fix ? '<div class="g2" style="margin-top:8px"><div><label>المتسجلة على سايلو</label><select onchange="swF.from=this.value;renderSiloSwitch()">' + opt(swF.from) + '</select></div>' +
       '<div class="tm"><label>من الساعة</label><input type="text" inputmode="numeric" maxlength="5" data-t value="' + esc(swF.since) + '" onchange="swF.since=fixT(this.value)||\'00:00\';renderSiloSwitch()"></div></div>' +
-      '<p style="margin:8px 0 0;font-weight:700;color:' + (n ? '#8a4b00' : '#64748b') + '">' + (n ? n + ' عربية النهارده على سايلو ' + esc(swF.from) + ' من ' + esc(swF.since) + ' هتتنقل لسايلو ' + esc(siloTxt(swTarget()) || '؟') : 'مفيش عربيات تتنقل') + '</p>' : '') +
+      '<p style="margin:8px 0 0;font-weight:700;color:' + (n ? '#8a4b00' : '#64748b') + '">' + (n ? n + ' عربية النهارده على ' + esc(siloLbl(swF.from)) + ' من ' + esc(swF.since) + ' هتتنقل لسايلو ' + esc(siloTxt(swTarget()) || '؟') : 'مفيش عربيات تتنقل') + '</p>' : '') +
     '</div>' + siloMapCard(silos) + '<div class="bar"><button class="btn l" style="width:32%" onclick="swF=null;render()">رجوع</button><button class="btn g" onclick="siloSwitchGo()">✅ تمام</button></div>';
 }
 /** سايلو تاني في نفس الوقت: كل جهد يتعبّى من أنهي سايلو */
@@ -3913,7 +3960,7 @@ function siloMapCard(silos) {
     (S.mixes || []).map(function (m) {
       var v = String(swF.map[m.code] || ''), lay = function (x) { var st = siloLocal(x), l = st && st.layers[0]; return l ? ' — ' + lname(l) : ''; };
       return '<div class="row" style="justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #eee"><b>جهد ' + esc(m.grade) + '/' + esc(m.cement) + '</b><select style="width:55%" data-k="' + esc(m.code) + '" onchange="swF.map[this.dataset.k]=this.value;renderSiloSwitch()"><option value="">الأساسي (' + esc(base) + ')</option>' +
-        silos.map(function (x) { return '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>سايلو ' + esc(x) + lay(x) + '</option>'; }).join('') + '</select></div>';
+        silos.map(function (x) { return '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>' + esc(siloLbl(x)) + lay(x) + '</option>'; }).join('') + '</select></div>';
     }).join('') +
     '<button class="btn" style="width:100%;margin-top:10px" onclick="siloMapGo()">💾 حفظ التوزيع</button>' + (c.mapBy ? '<p class="muted" style="font-size:12px;margin:6px 0 0">آخر توزيع: ' + esc(c.mapBy) + ' ' + esc(c.mapAt || '') + '</p>' : '') + '</div>';
 }
@@ -3922,7 +3969,7 @@ function siloMapGo() { if (gNo()) return;
   var m = {}; Object.keys(swF.map || {}).forEach(function (k) { if (swF.map[k]) m[k] = swF.map[k]; });
   api({ action: 'silomap', code: S.code, map: m, plant: swF.pl || 1 }).then(function (r) {
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
-    S.curSilo = r.curSilo; curSiloAt = Date.now(); save(); swF.map = null; toast('✅ اتحفظ — ' + (siloMapTxt(swF.pl) || 'كله من سايلو ' + (curOf(swF.pl).s || ''))); renderSiloSwitch();
+    S.curSilo = r.curSilo; curSiloAt = Date.now(); save(); swF.map = null; toast('✅ اتحفظ — ' + (siloMapTxt(swF.pl) || 'كله من ' + siloLbl(curOf(swF.pl).s || ''))); renderSiloSwitch();
   }).catch(function () { toast('❌ مشكلة في النت'); });
 }
 var swBusy = false;
@@ -3936,7 +3983,7 @@ function siloSwitchGo() { if (gNo()) return;
   if (swF.mixOn && (!swF.to2 || swF.to2 === swF.to)) return toast('اختار السايلو التاني (غير الأول)');
   if (!navigator.onLine) return toast('محتاج نت');
   var n = swCount();
-  if (n && !confirm(n + ' عربية النهارده متسجلة على سايلو ' + swF.from + ' من الساعة ' + swF.since + ' هتتنقل لسايلو ' + siloTxt(swTarget()) + '.\nموافق؟')) return;
+  if (n && !confirm(n + ' عربية النهارده متسجلة على ' + siloLbl(swF.from) + ' من الساعة ' + swF.since + ' هتتنقل لـ ' + siloTxt(swTarget()) + '.\nموافق؟')) return;
   var b = { action: 'silomove', code: S.code, to: swTarget() };
   if (n) { b.from = swF.from; b.since = swF.since; b.date = today(); }
   toast('⏳ بيتحفظ… (ممكن ياخد نص دقيقة)'); swBusy = true;
@@ -3945,7 +3992,7 @@ function siloSwitchGo() { if (gNo()) return;
     if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || 'مشكلة'));
     S.curSilo = r.curSilo; curSiloAt = Date.now(); if (r.today) S.dispToday = r.today; if (r.silos) S.siloSt = r.silos; save(); swF = null; render();
     var ad = r.adj && r.adj.added && r.adj.added.length ? '\n\n🧪 اتضاف سطر تعديل في QC-F-25 لـ: ' + r.adj.added.join('، ') + '\n(مكتوب فيه التعديل من أنهي عربية)' : '';
-    if (ad || (r.adj && r.adj.full && r.adj.full.length)) alert('✅ شغالين من سايلو ' + siloTxt(b.to) + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : '') + ad + (r.adj && r.adj.full && r.adj.full.length ? '\n\n⚠️ مقدرتش أضيف تعديل لـ ' + r.adj.full.join('، ') + ' — عندهم 3 تعديلات.' : '')); else toast('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : ''));
+    if (ad || (r.adj && r.adj.full && r.adj.full.length)) alert('✅ شغالين من ' + siloTxt(b.to) + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : '') + ad + (r.adj && r.adj.full && r.adj.full.length ? '\n\n⚠️ مقدرتش أضيف تعديل لـ ' + r.adj.full.join('، ') + ' — عندهم 3 تعديلات.' : '')); else toast('✅ شغالين من سايلو ' + r.curSilo.s + (r.moved ? ' — واتنقل ' + r.moved + ' عربية' : ''));
   }).catch(function () { swBusy = false; toast('❌ مشكلة في النت'); });
 }
 // ⏰ قبل تسليم الوردية بساعة: المشرف يراجع مع الفنيين اللي ماشيين (تنبيهاتهم + الصبات المفتوحة اللي لازم تتسلم)
@@ -4096,7 +4143,7 @@ function pourModeBox(f) {
 // 🏭 العربية خارجة من أنهي محطة (بيظهر بس لما المحطة 2 تشتغل) — بيختار السايلو الشغال بتاعها لوحده
 function supPlantFld(f) {
   if (!hasP2()) return '<div></div>';
-  var pl = f.plant || plantOf(f.silo), b = function (n) { return '<button class="btn ' + (pl === n ? 'g' : 'l') + '" style="padding:8px 4px" onclick="supPlant(' + n + ')">🏭 م' + n + '</button>'; };
+  var pl = f.plant || plantOf(f.silo), b = function (n) { return '<button class="btn ' + (pl === n ? 'g' : 'l') + '" style="padding:8px 4px" onclick="supPlant(' + n + ')">🏭 ' + plantLbl(n, 1) + '</button>'; };
   return '<div><label>المحطة</label><div class="g2" style="gap:4px">' + b(1) + b(2) + '</div></div>';
 }
 function supPlant(n) { supForm.plant = n; S.lastPlant = n; supForm.siloTouched = 0; var sv = siloFor(supForm.grade, n); supForm.silo = sv || (n === 2 ? 'م2-1' : '1'); save(); var y = window.scrollY; renderSupForm(); window.scrollTo(0, y); }
@@ -4407,7 +4454,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v282', updShown = false;
+var APP_V = 'site-sheet-v285', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
