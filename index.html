@@ -3735,7 +3735,7 @@ function renderSup() {
     (S.plantUrl ? '<div class="g2" style="padding:6px 10px 0">' + prnBtn(urlFor(S.plantUrl, 'plant', pdD).replace('?plant=', '?prodrep='), 'الإنتاجية ' + pdD.slice(5)) + prnBtn(urlFor(S.plantUrl, 'plant', pdD).replace('?plant=', '?prod='), 'QC-F-25 ' + pdD.slice(5)) + '</div>' +
       '<div style="padding:6px 10px 0">' + prnBtn(urlFor(S.plantUrl, 'plant', pdD).replace('?plant=', '?dayall='), 'كل تقارير ' + (pdOld ? 'يوم ' + pdD.slice(5) : 'النهارده') + ' (طباعة مرة واحدة)').replace('class="btn l"', 'class="btn g" style="display:block;text-align:center;text-decoration:none"') + '</div>' : '') +
     '<p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
-  document.getElementById('app').innerHTML = accNoteHtml() + (S.mgr ? cubeAlHtml() : '') + h + (S.mgr ? mgrNav() : '');
+  document.getElementById('app').innerHTML = accNoteHtml() + (S.mgr ? cubeAlHtml() : '') + (S.guest ? '' : siloViz()) + h + (S.mgr ? mgrNav() : '');
 }
 /** لوحة «الوضع الحالي» فوق شاشة المدير: الخلطات الشغالة + السايلوهات + الإضافات */
 var dashAt = 0;
@@ -4454,7 +4454,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v285', updShown = false;
+var APP_V = 'site-sheet-v286', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
