@@ -1397,19 +1397,26 @@ function takeOver(repId, owner, silent) { if (gNo()) return;
 
 // ===================== المشرف: سجل مراقبة الإنتاج =====================
 var prodForm = null;
+var prodBusy = false, prodAgain = false;
 function syncProd(force) {
   var pend = (S.prod || []).filter(function (d) { return !d.synced; });
   if (!pend.length && !force) return;
-  api({ action: 'prod', code: S.code, items: pend }).then(function (res) {
+  // 🔁 لو فيه إرسال لسه شغال: منبعتش نفس السطور تاني في نفس الوقت (كانت بتتسجل مرتين) — نستنى ونبعت بعده
+  if (prodBusy) { prodAgain = true; return; }
+  prodBusy = true;
+  var sent = pend.map(function (d) { return JSON.stringify(d); });
+  var fin = function () { prodBusy = false; if (prodAgain) { prodAgain = false; setTimeout(function () { syncProd(false); }, 300); } };
+  api({ action: 'prod', code: S.code, items: pend }).then(function (res) { fin();
     if (res && res.ok) {
-      pend.forEach(function (d) { d.synced = true; });
+      pend.forEach(function (d, i) { if (JSON.stringify(d) === sent[i]) d.synced = true; else prodAgain = true; });   // اتعدّل وهو بيتبعت = يتبعت تاني بالجديد
+      if (prodAgain && !prodBusy) { prodAgain = false; setTimeout(function () { syncProd(false); }, 300); }
       if (res.badType && res.badType.length) { var bt = res.badType.map(function (x) { return x.id; }); var nw = []; pend.forEach(function (d) { if (bt.indexOf(d.id) >= 0) { d.synced = false; if (!d.badT) nw.push(d.id); d.badT = 1; } }); if (nw.length) alert('⚠️ نوع الإضافة مش موجود في المخزون — الخلطة مااتحفظتش، افتحها واختار النوع الصح:\n' + res.badType.map(function (x) { return (x.client || '') + ' · ' + x.type; }).join('\n')); }
       if (res.locked && res.locked.length) { var lk = res.locked.map(function (x) { return x.id; }); S.prod = S.prod.filter(function (d) { return lk.indexOf(d.id) < 0; }); alert('🕓 اليوم اتقفل — تعديل QC-F-25 اتبعت للمدير ومش هيتحسب غير لما يوافق:\n' + res.locked.map(function (x) { return (x.client || '') + ' ' + (x.mix || '') + ' (' + x.date + ')'; }).join('\n')); }
       S.prodToday = res.today || []; if (res.silos) setSilos(res.silos); if (res.admix) S.admix = res.admix; if (res.admTypes) S.admTypes = res.admTypes; S.silos = S.silos || {}; S.prodToday.forEach(function (o) { if (!+o.adj && o.silo && o.cement_type) S.silos[String(o.silo).trim()] = { cement_type: o.cement_type, source: o.source || '' }; }); S.mixes = res.mixes || S.mixes || []; if (res.prodUrl) S.prodUrl = res.prodUrl;
       if (res.clients) S.clients = res.clients; if (res.sites) S.sites = res.sites; if (res.lists) S.lists = res.lists; if (res.techs) S.techs = res.techs;
       save(); setNet(); bg(function () { if (view === 'prod' && !prodForm) renderProd(); });
     } else toast('⚠️ ' + ((res && res.error) || 'مشكلة في الإرسال'));
-  }).catch(function () { setNet(); });
+  }).catch(function () { fin(); setNet(); });
 }
 var oldD = {};
 /** مربع «يوم قديم» موحّد: تاريخ + أسهم + زراير الطباعة/الإكسل لليوم ده */
@@ -4376,7 +4383,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v278', updShown = false;
+var APP_V = 'site-sheet-v279', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
