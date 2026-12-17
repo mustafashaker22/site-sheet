@@ -167,6 +167,7 @@ function obApplyDone() {
 S.reports = S.reports || {}; S.order = S.order || []; S.clients = S.clients || []; S.sites = S.sites || {}; S.disp = S.disp || []; S.dispToday = S.dispToday || [];
 var qs = new URLSearchParams(location.search);
 if (qs.get('api')) { S.api = qs.get('api'); save(); history.replaceState(null, '', location.pathname); }
+else if (qs.get('u')) try { history.replaceState(null, '', location.pathname); } catch (x) {}   // بعد التحديث
 
 var cur = null;   // التقرير المفتوح
 var view = 'home';
@@ -2141,7 +2142,7 @@ function cubeAlHtml() {
   return '<div class="card" style="padding:0;border:2px solid ' + (red ? '#c0392b' : '#e67e22') + '"><div style="padding:8px 12px;font-weight:bold;background:' + (red ? '#fdecea' : '#fff4e5') + ';display:flex;justify-content:space-between;align-items:center"><span>🔔 مشاكل في التكسير (' + L.length + ')</span>' +
     (L.length > 1 ? '<button class="btn l" style="width:auto;padding:3px 10px;font-size:12px" onclick="cubeAlOk()">✓ شفتهم كلهم</button>' : '') + '</div>' +
     L.slice(0, 3).map(function (a) { return '<div style="padding:7px 12px;border-bottom:1px solid #eef1f4;border-right:4px solid ' + (a.lvl === 'r' ? '#c0392b' : '#e67e22') + '"><div style="display:flex;justify-content:space-between;gap:6px"><div><b>' + esc(a.client) + '</b>' + (a.site ? ' <span class="muted">(' + esc(a.site) + ')</span>' : '') +
-      '<br><span class="muted" style="font-size:12px">' + a.age + ' يوم · صب ' + esc(a.pour) + ' · جهد ' + esc(a.grade) + ' · ' + (a.st || []).filter(Boolean).map(Math.round).join(' / ') + ' ← المتوسط <b>' + esc(a.avg) + '</b> كجم/سم² = <b style="color:' + (a.pct < (a.age >= 28 ? 100 : 95) ? '#c0392b' : '#27ae60') + '">' + esc(a.pct) + '%</b> · ' + esc(a.tech || '') + '</span></div>' +
+      '<br><span class="muted" style="font-size:12px">' + a.age + ' يوم · صب ' + esc(a.pour) + ' · جهد ' + esc(a.grade) + ' · ' + (a.st || []).filter(Boolean).map(Math.round).join(' / ') + ' ← المتوسط <b>' + esc(a.avg) + '</b> كجم/سم² = <b style="color:' + pctCol(a.pct, a.age) + '">' + esc(a.pct) + '%</b> · ' + esc(a.tech || '') + '</span></div>' +
       '<button class="btn l" style="width:auto;padding:3px 10px;font-size:12px;align-self:flex-start" onclick="cubeAlOk(\'' + esc(a.id) + '\')">✓ تمام</button></div>' +
       a.probs.map(function (q) { return '<div style="font-size:13px;color:' + (q.lvl === 'r' ? '#c0392b' : '#a04000') + '">• <b>' + esc(q.kind) + ':</b> ' + esc(q.msg) + '</div>'; }).join('') + '</div>'; }).join('') +
     (L.length > 3 ? '<div class="muted center" style="padding:6px">+ ' + (L.length - 3) + ' كمان</div>' : '') +
@@ -2406,10 +2407,12 @@ function ceChart(g) {
 function ceTable(L, fc, d28) {
   if (!L.length) return '<p class="muted center" style="padding:10px">مفيش</p>';
   return '<div style="overflow-x:auto"><table class="tbl" style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap"><tr style="background:#f4f6f8"><th>#</th><th>العميل</th><th>صب</th><th>كسر</th><th colspan="3">كجم/سم²</th><th>المتوسط</th><th>%</th><th>R%</th><th>الفني</th><th></th></tr>' +
-    L.map(function (o, i) { var bad = d28 ? !o.ok : (o.age <= 7 && (o.avg < (ce.d.cfg.S7 || 0.95) * fc || o.st.some(function (v) { return v && v < (ce.d.cfg.C7 || 0.95) * fc; }))), rpBad = o.rp !== null && o.rp > ce.d.cfg.R;
-      return '<tr style="border-bottom:1px solid #eef1f4' + (bad ? ';background:#fdecea' : '') + '"><td>' + (i + 1) + '</td><td style="white-space:normal;min-width:90px">' + esc(o.client) + (o.site ? '<br><span class="muted">' + esc(o.site) + '</span>' : '') + '</td><td>' + esc(o.pour.slice(5)) + '</td><td>' + esc(o.crushed.slice(5)) + '</td>' +
-        [0, 1, 2].map(function (j) { var v = o.st[j]; return '<td' + (v && (d28 ? v < ce.d.cfg.MINC * fc : o.age <= 7 && v < (ce.d.cfg.C7 || 0.95) * fc) ? ' style="color:#c0392b;font-weight:bold"' : '') + '>' + (v ? Math.round(v) : '—') + '</td>'; }).join('') +
-        '<td><b>' + ceN(o.avg) + '</b></td><td' + (bad ? ' style="color:#c0392b;font-weight:bold"' : '') + '>' + ceN(o.pct) + '</td><td' + (rpBad ? ' style="color:#d35400;font-weight:bold"' : '') + '>' + ceN(o.rp) + '</td><td>' + esc(o.tech || '—') + (o.appr ? '' : ' <span title="مش معتمدة">🕓</span>') + '</td><td><button class="btn l mini" style="padding:2px 8px" onclick="ceEdit(\'' + o.id + '\')">✏️</button></td></tr>'; }).join('') + '</table></div>';
+    L.map(function (o, i) { var cf = ce.d.cfg, s7y = cf.S7 || 0.9, s7r = cf.S7R || 0.81, c7y = cf.C7 || 0.9, c7r = cf.C7R || 0.81;
+      var red = d28 ? (!o.ok || o.lv === 'r') : (o.age <= 7 && (o.avg < s7r * fc || o.st.some(function (v) { return v && v < c7r * fc; })));
+      var bad = red || (d28 ? o.lv === 'y' : o.age <= 7 && (o.avg < s7y * fc || o.st.some(function (v) { return v && v < c7y * fc; }))), rpBad = o.rp !== null && o.rp > cf.R, rpRed = o.rp !== null && o.rp > (cf.R2 || 20);
+      return '<tr style="border-bottom:1px solid #eef1f4' + (red ? ';background:#fdecea' : bad ? ';background:#fff6d6' : '') + '"><td>' + (i + 1) + '</td><td style="white-space:normal;min-width:90px">' + esc(o.client) + (o.site ? '<br><span class="muted">' + esc(o.site) + '</span>' : '') + '</td><td>' + esc(o.pour.slice(5)) + '</td><td>' + esc(o.crushed.slice(5)) + '</td>' +
+        [0, 1, 2].map(function (j) { var v = o.st[j]; return '<td' + (v && (d28 ? v < cf.MINC * fc : o.age <= 7 && v < c7r * fc) ? ' style="color:#c0392b;font-weight:bold"' : v && !d28 && o.age <= 7 && v < c7y * fc ? ' style="color:#b9770e;font-weight:bold"' : '') + '>' + (v ? Math.round(v) : '—') + '</td>'; }).join('') +
+        '<td><b>' + ceN(o.avg) + '</b></td><td' + (red ? ' style="color:#c0392b;font-weight:bold"' : bad ? ' style="color:#b9770e;font-weight:bold"' : '') + '>' + ceN(o.pct) + '</td><td' + (rpRed ? ' style="color:#c0392b;font-weight:bold"' : rpBad ? ' style="color:#d35400;font-weight:bold"' : '') + '>' + ceN(o.rp) + '</td><td>' + esc(o.tech || '—') + (o.appr ? '' : ' <span title="مش معتمدة">🕓</span>') + '</td><td><button class="btn l mini" style="padding:2px 8px" onclick="ceEdit(\'' + o.id + '\')">✏️</button></td></tr>'; }).join('') + '</table></div>';
 }
 function ceStats(g) {
   var s = g.s28, s7 = g.s7, h = '';
@@ -2436,12 +2439,14 @@ function ceScore(L, title) {
       return '<tr style="border-bottom:1px solid #eef1f4' + (top ? ';background:#eaf6ee' : '') + '"><td>' + (top ? '🏆 ' : '') + esc(t.name) + '</td><td>' + t.n + (t.n < 5 ? '<span class="muted" title="أقل من 5">*</span>' : '') + '</td><td>' + ceN(t.rp) + '</td><td' + (t.rpMax > 20 ? ' style="color:#c0392b"' : '') + '>' + ceN(t.rpMax) + '</td><td>' + ceN(t.close) + '%</td><td' + (t.rej ? ' style="color:#c0392b;font-weight:bold"' : '') + '>' + t.rej + '</td><td>' + ceN(t.ratio, 2) + '</td><td><b>' + t.score + '</b></td></tr>'; }).join('') +
     '</table></div><div class="muted" style="font-size:11px;margin-top:4px">النقاط: 50 تقارب المكعبات (R≤' + ce.d.cfg.R + '%) + 40 نسبة القبول + 10 المتوسط/fc (هدف 1.3). * أقل من 5 عينات مش داخل الترتيب.</div></div>';
 }
+/** لون نسبة التكسير من الإجهاد: 28 يوم (أقل من 120% أصفر، 115% أحمر) — 7 أيام (أقل من 90% أصفر، 81% أحمر) */
+function pctCol(pct, age) { var cf = (window.ce && ce.d && ce.d.cfg) || {}, d = age >= 28, y = 100 * (d ? (cf.D28 || 1.2) : (cf.S7 || 0.9)), r = 100 * (d ? (cf.D28R || 1.15) : (cf.S7R || 0.81)); pct = +pct; return pct < r ? '#c0392b' : pct < y ? '#b9770e' : '#27ae60'; }
 function ceFind(id) { var r = null; ((ce.d || {}).grades || []).forEach(function (g) { g.r28.concat(g.r7, g.oth).forEach(function (o) { if (o.id === id) r = o; }); }); return r; }
 function ceEdit(id) { var o = ceFind(id); if (!o) return toast('مش لاقي العينة — حدّث الشاشة'); ce.ed = JSON.parse(JSON.stringify(o)); renderEval(); window.scrollTo(0, 0); setTimeout(ceEdLive, 30); }
 function ceKg(kn) { return kn ? Math.round(kn * 1000 / 9.80665 / 225 * 10) / 10 : 0; }
 function ceEdLive() { var o = ce.ed; if (!o) return; var st = [0, 1, 2].map(function (j) { var e = document.getElementById('ced_k' + j); return e ? ceKg(+e.value || 0) : 0; }).filter(Boolean);
   var a = st.length ? st.reduce(function (p, c) { return p + c; }, 0) / st.length : 0, el = document.getElementById('ced_av');
-  if (el) el.innerHTML = st.length ? 'المتوسط <b>' + a.toFixed(1) + '</b> كجم/سم² = <b style="color:' + (a < (o.age >= 28 ? 1 : 0.95) * o.grade ? '#c0392b' : '#27ae60') + '">' + (100 * a / o.grade).toFixed(1) + '%</b> من ' + o.grade : ''; }
+  if (el) el.innerHTML = st.length ? 'المتوسط <b>' + a.toFixed(1) + '</b> كجم/سم² = <b style="color:' + pctCol(100 * a / o.grade, o.age) + '">' + (100 * a / o.grade).toFixed(1) + '%</b> من ' + o.grade : ''; }
 function ceEdSave() { if (gNo()) return; var o = ce.ed, g = function (k) { return document.getElementById(k); };
   var k = [0, 1, 2].map(function (j) { return +g('ced_k' + j).value || ''; }), why = g('ced_why').value.trim();
   if (!k.some(function (v) { return v; })) return alert('اكتب الحمل (kN) لمكعب واحد على الأقل');
@@ -2479,7 +2484,7 @@ function renderEval() {
         Object.keys(kinds).map(function (k) { return '<button class="btn ' + (ce.pf === k ? 'g' : 'l') + '" style="width:auto;padding:3px 9px;font-size:12px" onclick="ce.pf=\'' + esc(k) + '\';renderEval()">' + esc(k) + ' ' + kinds[k] + '</button>'; }).join('') + '</div></div>';
       var L = pr.filter(function (p) { return !ce.pf || p.kind === ce.pf; });
       h += '<div class="card" style="padding:0">' + (L.map(function (p) { return '<div style="padding:7px 12px;border-bottom:1px solid #eef1f4;border-right:4px solid ' + col[p.lvl] + '">' + ic[p.lvl] + ' <b>' + esc(p.kind) + '</b> — ' + esc(p.client) + (p.site ? ' <span class="muted">(' + esc(p.site) + ')</span>' : '') +
-        '<br><span style="font-size:13px">' + esc(p.msg) + '</span>' + (p.avg ? '<br><span style="font-size:13px">🧱 ' + (p.st || []).filter(Boolean).map(Math.round).join(' / ') + ' ← المتوسط <b>' + p.avg + '</b> كجم/سم² = <b style="color:' + (p.pct < (p.age >= 28 ? 100 : ce.d.cfg.S7 * 100) ? '#c0392b' : '#27ae60') + '">' + p.pct + '%</b> من ' + esc(p.grade) + '</span>' : '') + '<br><span class="muted" style="font-size:11px">صب ' + esc(p.pour) + (p.crushed ? ' · كسر ' + esc(p.crushed) : '') + ' · ' + p.age + ' يوم · جهد ' + esc(p.grade || '؟') + '</span>' + (p.crushed && ceFind(p.id) ? ' <button class="btn l mini" style="padding:2px 8px" onclick="ceEdit(\'' + p.id + '\')">✏️ تعديل</button>' : '') + '</div>'; }).join('') || '<p class="center" style="padding:12px;color:#27ae60">✅ مفيش مشاكل</p>') + '</div>';
+        '<br><span style="font-size:13px">' + esc(p.msg) + '</span>' + (p.avg ? '<br><span style="font-size:13px">🧱 ' + (p.st || []).filter(Boolean).map(Math.round).join(' / ') + ' ← المتوسط <b>' + p.avg + '</b> كجم/سم² = <b style="color:' + pctCol(p.pct, p.age) + '">' + p.pct + '%</b> من ' + esc(p.grade) + '</span>' : '') + '<br><span class="muted" style="font-size:11px">صب ' + esc(p.pour) + (p.crushed ? ' · كسر ' + esc(p.crushed) : '') + ' · ' + p.age + ' يوم · جهد ' + esc(p.grade || '؟') + '</span>' + (p.crushed && ceFind(p.id) ? ' <button class="btn l mini" style="padding:2px 8px" onclick="ceEdit(\'' + p.id + '\')">✏️ تعديل</button>' : '') + '</div>'; }).join('') || '<p class="center" style="padding:12px;color:#27ae60">✅ مفيش مشاكل</p>') + '</div>';
     } else if (ce.tab === 'grade') {
       h += '<div style="display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 8px">' + d.grades.map(function (g) { return '<button class="btn ' + (ce.g === g.key ? 'g' : 'l') + '" style="width:auto;padding:5px 12px" onclick="ce.g=\'' + esc(g.key) + '\';renderEval()">' + esc(g.key) + ' <span style="font-size:11px">(28ي ' + g.r28.length + ' · 7ي ' + g.r7.length + ')</span></button>'; }).join('') + '</div>';
       var g = d.grades.filter(function (x) { return x.key === ce.g; })[0];
@@ -4371,11 +4376,12 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v276', updShown = false;
+var APP_V = 'site-sheet-v278', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
-    var m = t.match(/site-sheet-v\d+/); if (!m || m[0] === APP_V) return;
+    var m = t.match(/site-sheet-v(\d+)/); if (!m || +m[1] <= +APP_V.replace(/\D/g, '')) return;   // بس لو النسخة اللي على السيرفر أحدث فعلًا (مش نسخة قديمة من الكاش)
+    try { var tr = JSON.parse(sessionStorage.getItem('updTry') || 'null'); if (tr && tr.v === m[0] && Date.now() - tr.t < 3 * 60000) return; } catch (x) {}   // لسه داسين تحديث من شوية: نستنى السيرفر يخلّص
     updShown = true;
     var b = document.createElement('div');
     b.id = 'updBar';
@@ -4383,8 +4389,12 @@ function checkUpdate() {
     b.textContent = '📥 فيه تحديث جديد للتطبيق — دوس هنا';
     b.onclick = function () {
       b.textContent = '⏳ بيحدّث…'; try { save(); } catch (x) {}
-      var go = function () { location.reload(); };
-      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function (g) { return g && g.update(); }).then(go, go); else go();
+      try { sessionStorage.setItem('updTry', JSON.stringify({ v: m[0], t: Date.now() })); } catch (x) {}
+      var go = function () { location.replace(location.pathname + '?u=' + Date.now()); };
+      // نجيب الصفحة الجديدة من السيرفر الأول (من غير كاش الموبايل) وبعدين نفتحها
+      var fresh = function () { return Promise.all(['index.html', './'].map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); })); };
+      var sw = navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration().then(function (g) { return g && g.update(); }).catch(function () {}) : Promise.resolve();
+      sw.then(fresh).then(go, go);
     };
     document.body.appendChild(b);
   }).catch(function () {});
