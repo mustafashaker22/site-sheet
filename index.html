@@ -2143,6 +2143,30 @@ function cubeAlOk(id) { if (gNo()) return;
   S.cubeAl = (S.cubeAl || []).filter(function (a) { return id && a.id !== id; }); save(); if (view === 'cubes') renderCubes(); else render();
   api({ action: 'cubealok', code: S.code, id: id || '', all: !id }).catch(function () {});
 }
+// ===================== 🧾⚠️ ملاحظات المحاسب على الإنتاجية: رسالة في الشاشة الرئيسية للمدير والمشرفين =====================
+var accAt = 0;
+function accPoll(force) {
+  if (!(S.role === 'sup' || S.mgr) || !S.code || S.guest || !navigator.onLine || S.preview) return;
+  if (!force && Date.now() - accAt < 110000) return; accAt = Date.now();
+  api({ action: 'accnotes', code: S.code }).then(function (r) {
+    if (!r || !r.ok) return;
+    var old = JSON.stringify(S.accN || []), seen = S.accSeen || {}, fresh = r.list.filter(function (a) { return !seen[a.date + a.at]; });
+    S.accN = r.list; save();
+    if (fresh.length) { toast('🧾⚠️ ملاحظة من المحاسب على إنتاجية ' + fresh[0].date.slice(5) + ': ' + fresh[0].note); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+      fresh.forEach(function (a) { seen[a.date + a.at] = 1; }); S.accSeen = seen; save(); }
+    if (old !== JSON.stringify(r.list) && view === 'home' && !supForm) render();
+  }).catch(function () {});
+}
+setInterval(function () { accPoll(); }, 120000); setTimeout(function () { accPoll(true); }, 6000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) accPoll(); });
+function accNoteHtml() {
+  var L = (S.role === 'sup' || S.mgr) && !S.guest ? (S.accN || []) : []; if (!L.length) return '';
+  return '<div class="card" style="padding:0;border:2px solid #e67e22"><div style="padding:8px 12px;font-weight:bold;background:#fff4e5">🧾⚠️ ملاحظات المحاسب على الإنتاجية (' + L.length + ')</div>' +
+    L.slice(0, 4).map(function (a) { return '<div style="padding:7px 12px;border-bottom:1px solid #eef1f4;border-right:4px solid #e67e22"><b>إنتاجية يوم ' + esc(a.date.slice(5)) + '</b> <span class="muted" style="font-size:12px">— ' + esc(a.by) + ' ' + esc(a.at) + '</span><div style="margin:3px 0">' + esc(a.note) + '</div>' +
+      '<button class="btn l" style="width:auto;padding:3px 10px;font-size:12px" onclick="repDate=\'' + esc(a.date) + '\';openProdRep(\'' + esc(a.date) + '\')">📊 افتح الإنتاجية وصحّح</button></div>'; }).join('') +
+    (L.length > 4 ? '<div class="muted center" style="padding:6px">+ ' + (L.length - 4) + ' كمان</div>' : '') +
+    '<div class="muted" style="padding:6px 12px;font-size:12px">الرسالة بتختفي لما تصحح وتأكد الإنتاجية تاني، أو المحاسب يراجعها ويقول تمام.</div></div>';
+}
 function cubeAlHtml() {
   var L = S.mgr ? (S.cubeAl || []) : []; if (!L.length) return '';
   var red = L.some(function (a) { return a.lvl === 'r'; });
@@ -3567,7 +3591,7 @@ function renderSup() {
           sec('⚙️ الإدارة', '<button class="btn l" style="width:100%;background:#e3f1e6" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات · الأسمنت</button>') +
           '<p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
       if (!cbAt || Date.now() - cbAt > 300000) { cbAt = Date.now(); setTimeout(cbCount, 400); }
-      document.getElementById('app').innerHTML = cubeAlHtml() + body + mgrNav();
+      document.getElementById('app').innerHTML = accNoteHtml() + cubeAlHtml() + body + mgrNav();
       return;
     }
     h = dashCard() + sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn + '<div style="height:6px"></div><div class="g2" style="gap:6px"><button class="btn l" onclick="exOpen()">🚛 العربيات والورشة</button><button class="btn l" onclick="pmOpen()">🏗 نقل المضخات</button></div>');
@@ -3664,7 +3688,7 @@ function renderSup() {
     (S.plantUrl ? '<div class="g2" style="padding:6px 10px 0">' + prnBtn(urlFor(S.plantUrl, 'plant', pdD).replace('?plant=', '?prodrep='), 'الإنتاجية ' + pdD.slice(5)) + prnBtn(urlFor(S.plantUrl, 'plant', pdD).replace('?plant=', '?prod='), 'QC-F-25 ' + pdD.slice(5)) + '</div>' +
       '<div style="padding:6px 10px 0">' + prnBtn(urlFor(S.plantUrl, 'plant', pdD).replace('?plant=', '?dayall='), 'كل تقارير ' + (pdOld ? 'يوم ' + pdD.slice(5) : 'النهارده') + ' (طباعة مرة واحدة)').replace('class="btn l"', 'class="btn g" style="display:block;text-align:center;text-decoration:none"') + '</div>' : '') +
     '<p class="center muted"><a href="#" onclick="logout();return false">خروج</a></p>';
-  document.getElementById('app').innerHTML = (S.mgr ? cubeAlHtml() : '') + h + (S.mgr ? mgrNav() : '');
+  document.getElementById('app').innerHTML = accNoteHtml() + (S.mgr ? cubeAlHtml() : '') + h + (S.mgr ? mgrNav() : '');
 }
 /** لوحة «الوضع الحالي» فوق شاشة المدير: الخلطات الشغالة + السايلوهات + الإضافات */
 var dashAt = 0;
@@ -4383,7 +4407,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v281', updShown = false;
+var APP_V = 'site-sheet-v282', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
