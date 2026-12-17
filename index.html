@@ -1844,7 +1844,7 @@ function cbKg(kn) { var s = (cbD && cbD.side) || 15; return kn ? Math.round(kn *
 function cbHead(x) {
   var late = !x.crushed && x.due < (cbDate || today());
   return '<b>' + esc(x.client) + '</b>' + (x.sno ? ' <span class="st f" style="font-size:12px">عينة ' + x.sno + '</span>' : '') + (x.site ? ' <span class="muted">— ' + esc(x.site) + '</span>' : '') + '<br><span class="muted">صب ' + esc(x.pour) + ' · <b>' + x.age + ' يوم</b> (ميعادها ' + esc(x.due) + ')' +
-    (late ? ' <b style="color:#c0392b">متأخرة</b>' : '') + ' · جهد ' + esc(x.grade || '؟') + (x.cement ? '/' + esc(x.cement) : '') + (x.truck ? ' · ' + esc(x.truck) : '') + (x.sampler ? ' · 🧱 ' + esc(x.sampler) : '') + '</span>';
+    (late ? ' <b style="color:#c0392b">متأخرة</b>' : '') + ' · جهد ' + esc(x.grade || '؟') + (x.cement ? '/' + esc(x.cement) : '') + (x.ctype || x.src ? ' · 🏭 ' + esc([x.ctype, x.src].filter(Boolean).join(' ')) : '') + (x.truck ? ' · ' + esc(x.truck) : '') + (x.sampler ? ' · 🧱 ' + esc(x.sampler) : '') + '</span>';
 }
 /** 🕓 صفحة الاعتمادات: كل يوم صب لوحده (مقفول/مفتوح) + اعتماد السليم مرة واحدة */
 var cbApOpen = {};
@@ -2629,6 +2629,46 @@ function dsFix() {
     q.apply = 1; whCall(q).then(function (r2) { if (r2 && r2.dsDone) alert('✅ اتنقل ' + r2.dsDone.n + ' عربية (' + r2.dsDone.tons + ' طن) لسايلو ' + q.s2); });
   });
 }
+// ===================== 📋 كل استلامات الأسمنت (للتصحيح) — المحطتين، أي فترة =====================
+var cel = { open: false, from: '', to: '', plant: 0, list: null, ed: null };
+function celLoad() { if (!cel.from) cel.from = today().slice(0, 8) + '01'; if (!cel.to) cel.to = today(); cel.list = null; renderWh();
+  api({ action: 'wh', code: S.code, op: 'cemlist', from: cel.from, to: cel.to, plant: cel.plant || '' }).then(function (r) { cel.list = r && r.ok ? r.cemList : []; if (r && !r.ok) toast('❌ ' + (r.error || '')); renderWh(); }).catch(function () { cel.list = []; toast('مشكلة في النت'); renderWh(); }); }
+function celSave(cancel) { var m = cel.ed; if (!m) return; var g = function (k) { var e = document.getElementById('cel_' + k); return e ? String(e.value).trim() : ''; };
+  var b = { action: 'wh', code: S.code, op: 'cemedit', id: m.id };
+  if (cancel) { if (!confirm('تلغي استلام ' + m.tons + ' طن (سايلو ' + m.silo + ' يوم ' + m.date + ')؟ رصيد السايلو هيتعدل.')) return; b.cancel = 1; }
+  else { b.silo = g('silo'); b.tons = g('tons').replace(',', '.'); b.date = g('date'); b.time = g('time'); b.type = g('type'); b.source = g('src');
+    if (!b.silo || !(+b.tons > 0)) return alert('اختار السايلو واكتب الوزن');
+    if (+b.tons > 100 && !confirm(b.tons + ' طن في نقلة واحدة؟ (لو بالكيلو اقسم على 1000)')) return; }
+  toast('⏳ بيتحفظ…');
+  api(b).then(function (r) { if (!r || r.ok === false) return alert('⚠️ ' + ((r && r.error) || 'مشكلة')); if (r.canRaw !== undefined) whD = r; cel.ed = null; toast(cancel ? '✕ اتلغى' : '✏️ اتعدل'); celLoad(); }).catch(function () { toast('مشكلة في النت'); }); }
+function celHtml() {
+  if (!((S.mgr || S.role === 'stmgr' || (whD && whD.canRaw)) && !S.guest)) return '';
+  if (!cel.open) return '<div style="padding:0 10px 8px"><button class="btn l" style="width:100%" onclick="cel.open=true;celLoad()">📋 كل استلامات الأسمنت — تعديل أو إلغاء (المحطتين، أي فترة)</button></div>';
+  var h = '<div class="card" style="padding:0;border:2px solid #1f4e78"><div style="padding:8px 12px;font-weight:bold;background:#eef4fb;display:flex;justify-content:space-between"><span>📋 استلامات الأسمنت</span><button class="btn l mini" style="width:auto" onclick="cel.open=false;cel.ed=null;renderWh()">✕</button></div><div style="padding:8px 10px">' +
+    '<div class="g2"><input type="date" value="' + esc(cel.from) + '" onchange="cel.from=this.value;celLoad()"><input type="date" value="' + esc(cel.to) + '" max="' + esc(today()) + '" onchange="cel.to=this.value;celLoad()"></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px">' + [[0, 'المحطتين'], [1, '🏭 محطة 1'], [2, '🏭 محطة 2']].map(function (p) { return '<button class="btn ' + (cel.plant === p[0] ? 'g' : 'l') + '" style="padding:6px" onclick="cel.plant=' + p[0] + ';celLoad()">' + p[1] + '</button>'; }).join('') + '</div></div>';
+  if (!cel.list) return h + '<p class="center muted">⏳</p></div>';
+  if (!cel.list.length) return h + '<p class="center muted" style="padding:10px">مفيش استلامات في الفترة دي</p></div>';
+  var tot = cel.list.filter(function (m) { return !m.cancelled; }).reduce(function (a, m) { return a + (+m.tons || 0); }, 0);
+  h += '<div class="muted" style="padding:0 12px 6px;font-size:12px">' + cel.list.length + ' استلام · ' + Math.round(tot * 100) / 100 + ' طن</div>';
+  var srcs = ['سيناء', 'العريش', 'الغريش']; cel.list.forEach(function (m) { if (m.source && srcs.indexOf(m.source) < 0) srcs.push(m.source); });
+  h += cel.list.map(function (m) {
+    var ed = cel.ed && cel.ed.id === m.id;
+    var row = '<div style="padding:7px 12px;border-top:1px solid #eee;font-size:14px' + (m.cancelled ? ';opacity:.5;text-decoration:line-through' : '') + '">' +
+      (!m.cancelled && !ed ? '<span style="float:left"><button class="mini" onclick="cel.ed=(cel.list||[]).filter(function(x){return x.id===\'' + esc(m.id) + '\'})[0];renderWh()">✏️</button></span>' : '') +
+      '<b>' + esc(m.tons) + ' طن</b> ← سايلو <b>' + esc(m.silo) + '</b> <span class="st ' + (m.plant === 2 ? 'b' : 'f') + '" style="font-size:11px">م' + m.plant + '</span> · ' + esc(m.type || '') + ' · ' + esc(m.source || '') +
+      '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time) + (m.bill ? ' · بوليصة ' + esc(m.bill) : '') + ' · ' + esc(m.by || '') + (m.edBy ? ' · ✏️ ' + esc(m.edBy) : '') + (m.cancelled ? ' · ملغي' : '') + '</span></div>';
+    if (!ed) return row;
+    return row + '<div style="padding:8px 12px;background:#fff8e1;border-top:1px dashed #e0c060">' +
+      '<div class="g2"><div><label style="font-size:12px">السايلو</label><select id="cel_silo">' + siloNames().map(function (n) { return '<option' + (n === m.silo ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label style="font-size:12px">الوزن (طن)</label><input id="cel_tons" type="number" inputmode="decimal" value="' + esc(m.tons) + '"></div></div>' +
+      '<div class="g2" style="margin-top:6px"><div><label style="font-size:12px">التاريخ</label><input id="cel_date" type="date" value="' + esc(m.date) + '"></div><div><label style="font-size:12px">الساعة</label><input id="cel_time" type="time" value="' + esc(m.time) + '"></div></div>' +
+      '<div class="g2" style="margin-top:6px"><div><label style="font-size:12px">النوع</label><select id="cel_type">' + ctypeOpts(m.type || 'OPC') + '</select></div>' +
+      '<div><label style="font-size:12px">المصنع</label><select id="cel_src">' + srcs.map(function (x) { return '<option' + (x === m.source ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div></div>' +
+      '<div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;margin-top:8px"><button class="btn g" onclick="celSave()">💾 حفظ</button><button class="btn l" onclick="cel.ed=null;renderWh()">رجوع</button><button class="btn" style="background:#c0392b" onclick="celSave(1)">✕ إلغاء</button></div></div>';
+  }).join('');
+  return h + '</div>';
+}
 function cemEdit(id, silo, tons, cancel) {
   var b = { op: 'cemedit', id: id };
   if (cancel) { if (!confirm('تلغي استلام الأسمنت ده؟ رصيد السايلو هيتعدل.')) return; b.cancel = 1; }
@@ -2896,9 +2936,10 @@ function whRawHtml(d) {
     '<div style="max-height:300px;overflow:auto;margin-top:6px;font-size:13px">' + st.rows.map(function (m) { return '<div style="padding:4px 0;border-bottom:1px solid #eee">' + esc(m.date) + ' ' + esc(m.time) + ' · ' + esc(m.mat) + ' · ' + esc(m.sup) + (m.ticket ? ' · كارتة ' + esc(m.ticket) : '') + (m.truck ? ' · ' + esc(m.truck) : '') + (m.pol ? ' · بوليصة ' + esc(m.pol) : '') + ' · <b>' + m.tons + ' ' + esc(m.unit || 'طن') + '</b></div>'; }).join('') + '</div>';
   h += '</div>';
   h += whMovesHtml((d.rawMoves || []).filter(function (m) { return m.mat !== 'سولار'; }).map(function (m) { return { id: m.id, t: (m.kind === 'توريد' ? '🚛 ' : m.kind === 'جرد' ? '📏 ' : '📌 ') + m.kind + ' ' + m.mat + ' — ' + m.tons + ' طن' + (m.sup ? ' · ' + m.sup : '') + (m.ticket ? ' · كارتة ' + m.ticket : '') + (m.pol ? ' · بوليصة ' + m.pol : ''), sub: m.date + ' ' + m.time + ' · ' + m.by, c: m.cancelled, by: m.by, date: m.date, op: 'rawcancel' }; }));
-  var canCE = (S.mgr || S.role === 'stmgr') && !S.guest;
+  var canCE = (S.mgr || S.role === 'stmgr' || (whD && whD.canRaw)) && !S.guest;
   var cm = (d.cemMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">' + (canCE && m.id ? '<span style="float:left"><button class="mini" onclick="cemEdit(\'' + m.id + '\',\'' + esc(m.silo) + '\',' + m.tons + ')">✏️</button> <button class="mini del" onclick="cemEdit(\'' + m.id + '\',\'\',0,1)">✕</button></span>' : '') + '🏭 أسمنت سايلو ' + esc(m.silo) + ' — ' + m.tons + ' طن ' + esc((m.source || '') + ' ' + (m.type || '')) + (m.bill ? ' · ' + esc(m.bill) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · سجّله ' + m.by) + (m.edBy ? ' · ✏️ عدّله ' + esc(m.edBy) : '') + '</span></div>'; })
     .concat((d.admMoves || []).map(function (m) { return '<div style="padding:5px 12px;border-top:1px solid #eee;font-size:14px">🧴 إضافات ' + esc(m.type) + ' — ' + m.qty + ' ' + esc(m.unit) + (m.note ? ' · ' + esc(m.note) : '') + '<br><span class="muted" style="font-size:12px">' + esc(m.date + ' ' + m.time + ' · ' + m.by) + '</span></div>'; }));
+  h += celHtml();
   if (S.mgr && !S.guest) h += '<div style="padding:0 10px 8px"><button class="btn l" onclick="dsFix()">🔁 تصحيح السايلو في الخروجات (المشرف اختار سايلو غلط)</button></div>';
   if (cm.length) h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold">🕘 آخر توريدات الأسمنت والإضافات</div>' + cm.join('') + '<div class="muted" style="padding:6px 12px;font-size:12px">الإلغاء والتصحيح بتوعهم من شاشة المخزون والجرد (المشرف/المدير).</div></div>';
   return h;
@@ -4330,7 +4371,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v274', updShown = false;
+var APP_V = 'site-sheet-v276', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
