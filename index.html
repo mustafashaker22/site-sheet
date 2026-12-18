@@ -4608,6 +4608,18 @@ sigInit();
 render();
 setTimeout(function () { try { pullCurSilo(); } catch (e) {} }, 2500);
 syncAll(true);
+// 🔒 البرنامج اتنقل جوه السيرفر (الـ repo بقى خاص): اللي فاتح من اللينك القديم يتحول للجديد — بعد ما يبعت اللي معاه
+var NEW_HOME = 'https://egymix-qc.mustafashaker76.workers.dev/app/';
+function moveHomeChk() {
+  if (!/github\.io$/.test(location.hostname)) return;
+  var n = 0; try { n = pendInfo().n; } catch (e) {}
+  var b = document.getElementById('mvBan');
+  if (!b) { b = document.createElement('div'); b.id = 'mvBan'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#c0392b;color:#fff;padding:10px 12px;font-size:15px;text-align:center;box-shadow:0 2px 8px #0005'; document.body.appendChild(b); }
+  if (n) { b.innerHTML = '📢 البرنامج اتنقل للينك جديد.<br>⏳ لسه فيه ' + n + ' حاجة مبعتتش — شغّل النت وثواني وهتتبعت، وبعدها هيتنقل لوحده.'; try { syncAll(true); } catch (e) {} return; }
+  b.innerHTML = '📢 البرنامج اتنقل للينك جديد — بينقلك دلوقتي…<br><b>هتحتاج تكتب الكود بتاعك تاني مرة واحدة</b>، وضيف الصفحة الجديدة للشاشة الرئيسية بدل القديمة.<br><a href="' + NEW_HOME + '" style="color:#fff;font-weight:bold;text-decoration:underline">افتح اللينك الجديد</a>';
+  setTimeout(function () { location.replace(NEW_HOME); }, 6000);
+}
+setTimeout(moveHomeChk, 4000); setInterval(moveHomeChk, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(function (g) {
   // تحديث التطبيق في الخلفية (أندرويد بيقرر الوقت، غالباً مرة كل كام ساعة لما يكون فيه نت)
   try { if (g.periodicSync) navigator.permissions.query({ name: 'periodic-background-sync' }).then(function (p) { if (p.state === 'granted') g.periodicSync.register('update', { minInterval: 6 * 3600000 }).catch(function () {}); }); } catch (x) {}
@@ -4666,7 +4678,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v298', updShown = false;
+var APP_V = 'site-sheet-v299', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
