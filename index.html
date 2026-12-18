@@ -715,6 +715,7 @@ function pickSup(k, v) {
   if ((k === 'client' || k === 'site') && view !== 'rep') { var um = usualMix(supForm.client, supForm.site, supForm.id); if (um) supForm.grade = um; if (!supForm.siloTouched && siloFor(supForm.grade, supForm.plant)) supForm.silo = siloFor(supForm.grade, supForm.plant); }
   if (k === 'client' && supForm.grade) admAuto(supForm, true);
   var mm = (S.modeMem || {})[supForm.client + '|' + (supForm.site || '')]; if (mm && (k === 'client' || k === 'site')) { supForm.notech = mm.notech; supForm.method = mm.method; supForm.pump = mm.pump; if (mm.notech) supForm.site_tech = ''; }
+  if ((k === 'client' || k === 'site') && view !== 'rep' && !supForm.notech) { var pt = pourTech(supForm.client, supForm.site); supForm.site_tech = pt; if (pt) toast('👷 الفني: ' + pt + ' (من السايت شيت)'); }
   
   renderSupForm();
 }
@@ -1651,7 +1652,7 @@ function siloPanel() {
     return '<div style="flex:1;min-width:0;background:' + bg + ';border-radius:10px;padding:6px 4px 4px">' +
       '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 4px;color:' + clr + '"><b style="font-size:13px">🏭 ' + plantLbl(pl, 1) + '</b><span style="font-size:12px;font-weight:bold">' + Math.round(sum) + ' طن</span></div>' +
       '<div style="display:flex;justify-content:center;margin:4px 0">' + siloViz(1, pl) + '</div>' +
-      '<button class="btn l" style="width:100%;padding:5px 4px;font-size:12px;background:#fff;color:' + clr + ';border:1px solid ' + clr + '33" onclick="siloSwitch(' + (pl === 2 ? 2 : '') + ')">▶ شغالين من <b>' + esc(siloTxt(c.s) || '—') + '</b> · 🔄</button></div>';
+      '<button class="btn l" style="width:100%;padding:5px 4px;font-size:12px;background:#fff;color:' + clr + ';border:1px solid ' + clr + '33" onclick="siloSwitch(' + (pl === 2 ? 2 : '') + ')">▶ شغالين من <b>' + esc(siloTxt(c.s) || '—') + '</b> · 🔄</button>' + (siloMapTxt(pl) ? '<div style="font-size:12px;color:' + clr + ';text-align:center;margin-top:3px;line-height:1.5">🧪 + <b>' + esc(siloMapTxt(pl)) + '</b></div>' : '') + '</div>';
   };
   return '<div class="card" style="padding:6px"><div style="display:flex;gap:6px">' + pls.map(col).join('') + '</div></div>';
 }
@@ -3766,6 +3767,14 @@ function kpiHtml() {
 var hpAt = 0;
 /** الصبات الشغالة فعلًا: من غير المكررة (نفس الرقم) ومن غير القديمة المفتوحة من أيام فاتت */
 function livePours() { var best = {}, ord = []; (S.homePours || []).forEach(function (o) { if (o.done || o.stale) return; var b = best[o.sid]; if (!b) ord.push(o.sid); if (!b || (+o.trucks || 0) > (+b.trucks || 0)) best[o.sid] = o; }); return ord.map(function (k) { return best[k]; }); }   // نفس الصبة متسجلة مرتين: ناخد النسخة الكاملة (اللي فيها عربيات أكتر)
+/** فني الصبة المفتوحة للعميل/الموقع ده (بعد التسليم = اللي استلم) — عشان خروج العربية يروح له على طول */
+function pourTech(cl, site) {
+  cl = String(cl || '').trim(); site = String(site || '').trim(); if (!cl) return '';
+  var L = livePours().filter(function (o) { return String(o.client || '').trim() === cl; });
+  var m = site ? L.filter(function (o) { return String(o.site || '').trim() === site; }) : [];
+  var o = (m.length ? m : L).slice().sort(function (a, b) { return (+b.sid || 0) - (+a.sid || 0); })[0];
+  return o ? String(o.owner || o.tech || '').trim() : '';
+}
 function stalePours() { var seen = {}; return (S.homePours || []).filter(function (o) { if (o.done || !o.stale || seen[o.sid]) return false; seen[o.sid] = 1; return true; }); }
 function homePoursLoad(force) {
   if (!navigator.onLine || !S.code || (!S.mgr && S.role !== 'sup')) return;
@@ -3808,7 +3817,7 @@ function newDispatchFor(i) {
   var seen = {}, ch = []; livePours().forEach(function (o) { var k = o.client + '|' + (o.site || ''); if (seen[k] || ch.length >= 4) return; seen[k] = 1; ch.push(o); });
   var o = ch[i]; newDispatch(); if (!o || !supForm) return;
   var cl = (S.clients || []).filter(function (c) { return c === o.client; })[0] || o.client;
-  supForm.client = cl; supForm.site = o.site || ''; var um = usualMix(cl, supForm.site); if (um) { supForm.grade = um; var sv = siloFor(um, supForm.plant); if (sv) supForm.silo = sv; }
+  supForm.client = cl; supForm.site = o.site || ''; supForm.site_tech = String(o.owner || o.tech || '').trim() || supForm.site_tech; var um = usualMix(cl, supForm.site); if (um) { supForm.grade = um; var sv = siloFor(um, supForm.plant); if (sv) supForm.silo = sv; }
   render();
 }
 function renderSup() {
@@ -3831,9 +3840,9 @@ function renderSup() {
       document.getElementById('app').innerHTML = alxWrap(accNoteHtml() + siloChgHtml() + cubeAlHtml()) + body + mgrNav();
       return;
     }
-    h = kpiHtml() + sitesHtml(); _tail = dashCard() + sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div>' + swBtn + '<div style="height:6px"></div><div class="g2" style="gap:6px"><button class="btn l" onclick="exOpen()">🚛 العربيات والورشة</button><button class="btn l" onclick="pmOpen()">🏗 نقل المضخات</button></div>');
+    h = dashCard() + '<div style="padding:0 10px">' + swBtn + '</div>' + kpiHtml() + sitesHtml(); _tail = sec('🚚 التشغيل', '<div class="g2"><button class="btn g" onclick="newDispatch()">🚚 خروج عربية</button><button class="btn" onclick="showPours(\'\', \'\')">🏗 الصبات في المواقع</button></div><div style="height:6px"></div><div class="g2" style="gap:6px"><button class="btn l" onclick="exOpen()">🚛 العربيات والورشة</button><button class="btn l" onclick="pmOpen()">🏗 نقل المضخات</button></div>');
   } else {
-    h = dispCardHtml() + sitesHtml(); _tail = '<div style="padding:10px 10px 0">' + swBtn + '<div style="height:6px"></div><div class="g2" style="gap:6px"><button class="btn l" onclick="exOpen()">🚛 العربيات والورشة</button><button class="btn l" onclick="pmOpen()">🏗 نقل المضخات</button></div></div>' + '<div class="card" style="padding:8px 12px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">🧱 مكعبات اتاخدت النهارده</div>' + cubeTakenHtml() + '</div>' +
+    h = '<div style="padding:10px 10px 0">' + swBtn + '</div>' + dashCard(1) + dispCardHtml() + sitesHtml(); _tail = '<div style="padding:10px 10px 0"><div class="g2" style="gap:6px"><button class="btn l" onclick="exOpen()">🚛 العربيات والورشة</button><button class="btn l" onclick="pmOpen()">🏗 نقل المضخات</button></div></div>' + '<div class="card" style="padding:8px 12px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">🧱 مكعبات اتاخدت النهارده</div>' + cubeTakenHtml() + '</div>' +
       '<div style="padding:10px"><button class="btn l" onclick="showPours(\'\', \'\')">🏗 كل الصبات في المواقع</button></div>' +
       '<div style="padding:0 10px" class="g2"><button class="btn l" onclick="openProd()">🧪 الخلطات QC-F-25</button><button class="btn l" onclick="openSilo()">🏭 المخزون والجرد</button><button class="btn l" onclick="openProdRep()">📊 الإنتاجية</button>' + cbBtn + '</div>' + siloCards(true);
   }
@@ -3946,7 +3955,7 @@ function dashLoad(force) {
 /** ترتيب سطور QC-F-25 بوقت ما اتسجلت فعلاً (من الـ id) — الوقت المكتوب ممكن يبقى 23:46 من الليلة اللي فاتت فيكسب غلط على 15:19 */
 function prodSeq(o) { var s = String(o.id || ''), now = Date.now() + 864e5; for (var i = 0; i <= 4; i++) { var n = parseInt(s.slice(i, i + 8), 36); if (n > 1.6e12 && n < now) return n; } var t = String(o.time || '00:00'); return (t >= '18:00' ? -1 : 0) * 864e5 + (toMinF(t) || 0) * 6e4; }
 function toMinF(t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; }
-function dashCard() {
+function dashCard(mixOnly) {
   setTimeout(function () { dashLoad(false); }, 300);
   var td = today(), all = (S.prod || []).filter(function (o) { return o.date === td; });
   (S.prodToday || []).forEach(function (o) { if (!all.some(function (x) { return x.id === o.id; })) all.push(o); });
@@ -3987,6 +3996,7 @@ function dashCard() {
     return '<div style="display:flex;justify-content:space-between;padding:5px 8px;margin:3px 0;border-radius:8px;' + (used[a.type] ? 'background:#eef4fb;border:2px solid #1f4e78' : 'background:#f6f8fa') + '"><div><b>' + esc(a.type) + '</b>' + (used[a.type] ? ' <span class="st s" style="font-size:11px">شغالين بيها</span>' : '') +
       (a.outToday ? '<br><span class="muted" style="font-size:12px">اتصرف النهارده ' + a.outToday + ' كجم</span>' : '') + '</div><b style="color:' + (a.kg < 0 ? '#c0392b' : '#1f4e78') + '">' + a.kg + ' كجم<br><span class="muted" style="font-size:12px;font-weight:normal">≈ ' + a.l + ' لتر</span></b></div>';
   }).join('') : '<p class="muted" style="margin:4px 0">مفيش رصيد إضافات متسجل</p>';
+  if (mixOnly) return '<div class="card" style="padding:8px 12px"><div class="row" style="justify-content:space-between"><b style="color:#1f4e78">🧪 الخلطات الشغالة</b><a href="javascript:void 0" class="muted" style="font-size:13px" onclick="dashLoad(true);toast(\'⏳ بيحدّث…\')">🔄</a></div>' + mixT + '</div>';
   var cubeT = cubeTakenHtml();
   var box = function (t, b) { return '<div style="margin-top:8px"><div style="font-weight:bold;color:#1f4e78;margin-bottom:3px">' + t + '</div>' + b + '</div>'; };
   return '<div class="card" style="padding:10px 12px;border-top:4px solid #1f4e78"><div class="row" style="justify-content:space-between"><b>📌 الوضع دلوقتي</b><a href="javascript:void 0" class="muted" style="font-size:13px" onclick="dashLoad(true);toast(\'⏳ بيحدّث…\')">🔄 تحديث</a></div>' +
@@ -4205,7 +4215,7 @@ function shiftWarnHtml(si) {
 }
 function newDispatch() {
   var last = S.disp[S.disp.length - 1] || {};
-  supForm = { id: uid(), ts: Date.now(), date: today(), exit: nowHM(), client: last.client || '', site: last.site || '', silo: siloFor(usualMix(last.client, last.site) || last.grade) || last.silo || '', grade: usualMix(last.client, last.site) || last.grade || '', qty_m3: last.qty_m3 || 9, truck: '', driver: '', ticket: '', exit_slump: '', temp: '', samples: '', site_tech: last.site_tech || '', sup_note: '' };
+  supForm = { id: uid(), ts: Date.now(), date: today(), exit: nowHM(), client: last.client || '', site: last.site || '', silo: siloFor(usualMix(last.client, last.site) || last.grade) || last.silo || '', grade: usualMix(last.client, last.site) || last.grade || '', qty_m3: last.qty_m3 || 9, truck: '', driver: '', ticket: '', exit_slump: '', temp: '', samples: '', site_tech: '', sup_note: '' }; supForm.site_tech = pourTech(supForm.client, supForm.site);
   if (hasP2() && S.lastPlant === 2) { supForm.plant = 2; supForm.silo = siloFor(supForm.grade, 2) || supForm.silo; }
   var sfid = supForm.id; curSiloAt = 0; pullCurSilo(function () { var sv = siloFor(supForm && supForm.grade, supForm && supForm.plant); if (supForm && supForm.id === sfid && !supForm.siloTouched && sv && supForm.silo !== sv) { supForm.silo = sv; if (view === 'home' || view === 'disp') renderSupForm(); toast('🏭 السايلو: ' + sv); } });
   render();
@@ -4652,7 +4662,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v294', updShown = false;
+var APP_V = 'site-sheet-v297', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
