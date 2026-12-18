@@ -3756,7 +3756,7 @@ function kpiHtml() {
   var td = today(), L = (S.dispToday || []).slice(); (S.disp || []).forEach(function (d) { if (!d.synced && d.date === td && !L.some(function (x) { return x.id === d.id; })) L.push(d); });
   L = L.filter(function (d) { return d.date === td && !d.cancelled && d.status !== 'ملغية'; });
   var q = L.reduce(function (a, d) { return a + (+d.qty_m3 || 0); }, 0), way = L.filter(function (d) { return d.status === 'في الطريق'; }).length;
-  var P = (S.homePours || []).filter(function (o) { return !o.done; }), al = document.getElementById('alx') ? 0 : 0;
+  var P = livePours();
   return '<div class="kpi"><div><small>' + ico('home') + 'إنتاج النهارده</small><b>' + (Math.round(q * 10) / 10) + ' <em>م³</em></b><span>من 12 بالليل</span></div>' +
     '<div><small>' + ico('truck') + 'عربيات خرجت</small><b>' + L.length + '</b><span>' + (way ? way + ' في الطريق' : 'كلها وصلت أو بدون فني') + '</span></div>' +
     '<div onclick="showPours(\'\', \'\')" style="cursor:pointer"><small>' + ico('pour') + 'صبات شغالة</small><b>' + P.length + '</b><span>' + (P.length ? P.reduce(function (a, o) { return a + (+o.qty || 0); }, 0) + ' م³ اتصبت' : 'افتح الصبات ←') + '</span></div>' +
@@ -3764,6 +3764,9 @@ function kpiHtml() {
 }
 /** المواقع الشغالة: اسم الفني + الكميات متقسمة (تدوس تطلع العربيات) + الضغط على الموقع يفتح السايت شيت */
 var hpAt = 0;
+/** الصبات الشغالة فعلًا: من غير المكررة (نفس الرقم) ومن غير القديمة المفتوحة من أيام فاتت */
+function livePours() { var best = {}, ord = []; (S.homePours || []).forEach(function (o) { if (o.done || o.stale) return; var b = best[o.sid]; if (!b) ord.push(o.sid); if (!b || (+o.trucks || 0) > (+b.trucks || 0)) best[o.sid] = o; }); return ord.map(function (k) { return best[k]; }); }   // نفس الصبة متسجلة مرتين: ناخد النسخة الكاملة (اللي فيها عربيات أكتر)
+function stalePours() { var seen = {}; return (S.homePours || []).filter(function (o) { if (o.done || !o.stale || seen[o.sid]) return false; seen[o.sid] = 1; return true; }); }
 function homePoursLoad(force) {
   if (!navigator.onLine || !S.code || (!S.mgr && S.role !== 'sup')) return;
   if (!force && Date.now() - hpAt < 110000) return; hpAt = Date.now();
@@ -3771,8 +3774,8 @@ function homePoursLoad(force) {
 }
 function sitesHtml() {
   setTimeout(function () { homePoursLoad(); }, 500);
-  var P = (S.homePours || []).filter(function (o) { return !o.done; });
-  if (!P.length) return '';
+  var P = livePours(), SP = stalePours();
+  if (!P.length && !SP.length) return '';
   var td = today(), L = (S.dispToday || []).filter(function (d) { return d.date === td && !d.cancelled && d.status !== 'ملغية'; });
   var norm = function (x) { return String(x || '').replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim(); };
   return '<div class="sec2"><b>المواقع الشغالة</b><a onclick="showPours(\'\', \'\')">الصبات كلها ←</a></div><div class="card sites" style="padding:0">' + P.map(function (o) {
@@ -3785,7 +3788,7 @@ function sitesHtml() {
       '<div class="muted" style="font-size:12.5px">👷 ' + (o.owner ? esc(o.owner) : '<span style="color:#9a6700">لسه مفيش فني</span>') + (o.element ? ' · ' + esc(o.element) : '') + '</div>' +
       (req ? '<div class="bar"><i style="width:' + pct.toFixed(0) + '%"></i></div>' : '') + '</div><div style="text-align:left;flex:none">' + st + '<div class="muted" style="font-size:12px;margin-top:4px">' + (+o.qty || 0) + (req ? '/' + esc(o.required) : '') + ' م³</div></div></div>' +
       (Object.keys(g).length ? '<div class="qs">' + Object.keys(g).map(function (k) { var on = dlClient && norm(dlClient) === cn && dlGrade === k; return '<button class="' + (on ? 'on' : '') + '" data-c="' + esc(L.filter(function (d) { return norm(d.client) === cn; })[0].client) + '" data-g="' + esc(k) + '" onclick="sitesPick(this)">' + esc(k) + ' · ' + (Math.round(g[k].q * 10) / 10) + ' م³ · ' + g[k].n + ' 🚚</button>'; }).join('') + '</div>' : '') + '</div>';
-  }).join('') + '</div>';
+  }).join('') + (SP.length ? '<div style="padding:8px 12px;font-size:12.5px;background:#fff8e6;color:#8a6100;cursor:pointer" onclick="showPours(\'\', \'\')">⚠️ ' + SP.length + ' صبة قديمة لسه مفتوحة: ' + SP.map(function (o) { return esc(String(o.client || '').replace(/^(أ|ا)بناء سين(ا|اء)\s*/, '')) + ' (' + esc(String(o.date || '').slice(5)) + ')'; }).join('، ') + ' — الفني يقفلها ←</div>' : '') + '</div>';
 }
 function sitesPick(b) {
   var c = b.getAttribute('data-c'), g = b.getAttribute('data-g');
@@ -3796,13 +3799,13 @@ function sitesPick(b) {
 function dispCardHtml() {
   var last = (S.disp || []).filter(function (d) { return !d.cancelled; }).slice(-1)[0] || (S.dispToday || []).slice(-1)[0];
   var seen = {}, ch = [];
-  (S.homePours || []).filter(function (o) { return !o.done; }).forEach(function (o) { var k = o.client + '|' + (o.site || ''); if (seen[k] || ch.length >= 4) return; seen[k] = 1; ch.push(o); });
+  livePours().forEach(function (o) { var k = o.client + '|' + (o.site || ''); if (seen[k] || ch.length >= 4) return; seen[k] = 1; ch.push(o); });
   return '<div class="dcard" onclick="if(event.target.tagName!==\'BUTTON\')newDispatch()"><div class="row1"><div class="ic"><svg viewBox="0 0 24 24">' + ICO.truck + '</svg></div><div style="flex:1;min-width:0"><b style="font-size:18px;display:block">تسجيل خروج عربية</b>' +
     '<span style="font-size:12px;opacity:.8">' + (last ? 'آخر عربية: ' + esc(last.truck || '') + ' لـ ' + esc(String(last.client || '').replace(/^(أ|ا)بناء سين(ا|اء)\s*/, '')) + ' ' + esc(last.exit || '') : 'اضغط هنا وسجّل العربية') + '</span></div><div style="font-size:30px;font-weight:300">+</div></div>' +
     (ch.length ? '<div class="chs">' + ch.map(function (o, i) { return '<button onclick="newDispatchFor(' + i + ')">' + esc(String(o.client || '').replace(/^(أ|ا)بناء سين(ا|اء)\s*/, '') || o.client) + (o.site ? ' · ' + esc(o.site) : '') + ' ←</button>'; }).join('') + '</div><div style="font-size:11px;opacity:.7;margin-top:6px">اضغط على الموقع يفتح الفورم بالعميل والموقع جاهزين</div>' : '') + '</div>';
 }
 function newDispatchFor(i) {
-  var seen = {}, ch = []; (S.homePours || []).filter(function (o) { return !o.done; }).forEach(function (o) { var k = o.client + '|' + (o.site || ''); if (seen[k] || ch.length >= 4) return; seen[k] = 1; ch.push(o); });
+  var seen = {}, ch = []; livePours().forEach(function (o) { var k = o.client + '|' + (o.site || ''); if (seen[k] || ch.length >= 4) return; seen[k] = 1; ch.push(o); });
   var o = ch[i]; newDispatch(); if (!o || !supForm) return;
   var cl = (S.clients || []).filter(function (c) { return c === o.client; })[0] || o.client;
   supForm.client = cl; supForm.site = o.site || ''; var um = usualMix(cl, supForm.site); if (um) { supForm.grade = um; var sv = siloFor(um, supForm.plant); if (sv) supForm.silo = sv; }
@@ -4649,7 +4652,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v293', updShown = false;
+var APP_V = 'site-sheet-v294', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
