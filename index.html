@@ -2601,12 +2601,12 @@ function ceStats(g) {
   if (s7) h += '<div class="muted" style="margin-top:6px;font-size:12px">7 أيام: ' + s7.n + ' عينة · متوسط ' + s7.avg + ' (' + s7.ratio + '% من fc)' + (s7.low ? ' · <b style="color:#c0392b">' + s7.low + ' أقل من ' + Math.round(ce.d.cfg.S7 * 100) + '%</b>' : '') + '</div>';
   return h;
 }
-function ceScore(L, title) {
+function ceScore(L, title, d7) {
   if (!L.length) return '';
   return '<div class="card" style="padding:8px 10px"><b>' + title + '</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap;margin-top:6px"><tr style="background:#f4f6f8"><th>الاسم</th><th>عدد</th><th>متوسط الانحراف%</th><th>أعلى انحراف%</th><th>متقاربة</th><th>مرفوضة</th><th>م/fc</th><th>نقاط</th></tr>' +
     L.map(function (t, i) { var top = i === 0 && t.n >= 5 && t.name !== 'غير محدد' && title.indexOf('فني') >= 0;
       return '<tr style="border-bottom:1px solid #eef1f4' + (top ? ';background:#eaf6ee' : '') + '"><td>' + (top ? '🏆 ' : '') + esc(t.name) + '</td><td>' + t.n + (t.n < 5 ? '<span class="muted" title="أقل من 5">*</span>' : '') + '</td><td>' + ceN(t.rp) + '</td><td' + (t.rpMax > 20 ? ' style="color:#c0392b"' : '') + '>' + ceN(t.rpMax) + '</td><td>' + ceN(t.close) + '%</td><td' + (t.rej ? ' style="color:#c0392b;font-weight:bold"' : '') + '>' + t.rej + '</td><td>' + ceN(t.ratio, 2) + '</td><td><b>' + t.score + '</b></td></tr>'; }).join('') +
-    '</table></div><div class="muted" style="font-size:11px;margin-top:4px">النقاط: 50 تقارب المكعبات (انحراف عن المتوسط ≤' + ce.d.cfg.R + '%) + 40 نسبة القبول + 10 المتوسط/fc (هدف 1.3). * أقل من 5 عينات مش داخل الترتيب.</div></div>';
+    '</table></div><div class="muted" style="font-size:11px;margin-top:4px">النقاط: 50 تقارب المكعبات (انحراف عن المتوسط ≤' + ce.d.cfg.R + '%) + 40 نسبة القبول' + (d7 ? ' (المتوسط ≥ ' + Math.round(100 * (ce.d.cfg.S7 || 0.9)) + '% من fc)' : '') + ' + 10 المتوسط/fc (هدف ' + (d7 ? '1.0' : '1.3') + '). * أقل من 5 عينات مش داخل الترتيب.</div></div>';
 }
 /** لون نسبة التكسير من الإجهاد: 28 يوم (أقل من 120% أصفر، 115% أحمر) — 7 أيام (أقل من 90% أصفر، 81% أحمر) */
 function pctCol(pct, age) { var cf = (window.ce && ce.d && ce.d.cfg) || {}, d = age >= 28, y = 100 * (d ? (cf.D28 || 1.2) : (cf.S7 || 0.9)), r = 100 * (d ? (cf.D28R || 1.15) : (cf.S7R || 0.81)); pct = +pct; return pct < r ? '#c0392b' : pct < y ? '#b9770e' : '#27ae60'; }
@@ -2665,8 +2665,15 @@ function renderEval() {
         if (g.oth.length) h += '<div class="card" style="padding:0"><div style="padding:8px 12px;font-weight:bold">أعمار تانية (' + g.oth.length + ')</div>' + ceTable(g.oth, g.fc, false) + '</div>';
       }
     } else {
-      h += ceScore(d.techs || [], '👷 تقييم الفنيين (28 يوم)') + ceScore(d.ctypes || [], '🏭 نوع الأسمنت والإضافة (28 يوم)');
-      if (!(d.techs || []).length) h += '<p class="muted center">مفيش نتايج 28 يوم في الفترة دي.</p>';
+      var a7 = ce.age === 7, tb2 = function (k, lab) { return '<button class="btn ' + ((ce.age || 28) === k ? 'g' : 'l') + '" style="padding:6px 4px;font-size:13px" onclick="ce.age=' + k + ';renderEval()">' + lab + '</button>'; };
+      h += '<div class="g2" style="padding:0 10px 8px">' + tb2(28, '28 يوم (' + (d.techs || []).reduce(function (a, t) { return a + t.n; }, 0) + ')') + tb2(7, '7 أيام (' + (d.techs7 || []).reduce(function (a, t) { return a + t.n; }, 0) + ')') + '</div>';
+      if (a7) {
+        h += ceScore(d.techs7 || [], '👷 تقييم الفنيين (7 أيام)', 1) + ceScore(d.ctypes7 || [], '🏭 نوع الأسمنت والإضافة (7 أيام)', 1);
+        if (!(d.techs7 || []).length) h += '<p class="muted center">مفيش نتايج 7 أيام في الفترة دي.</p>';
+      } else {
+        h += ceScore(d.techs || [], '👷 تقييم الفنيين (28 يوم)') + ceScore(d.ctypes || [], '🏭 نوع الأسمنت والإضافة (28 يوم)');
+        if (!(d.techs || []).length) h += '<p class="muted center">مفيش نتايج 28 يوم في الفترة دي.</p>';
+      }
     }
   }
   h += '<div style="padding:10px" class="g2"><button class="btn l" onclick="ceLoad()">🔄 تحديث</button><button class="btn l" onclick="view=\'cubes\';renderCubes()">رجوع</button></div>';
@@ -3219,9 +3226,6 @@ function whStmtX() { var a = whStmtArgs(); a.action = 'xlsx'; a.kind = 'wst'; a.
   api(a).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || '')); try { var b = atob(r.b64), u8 = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i); var url = URL.createObjectURL(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), el = document.createElement('a'); el.href = url; el.download = r.name || 'مستخلص.xlsx'; document.body.appendChild(el); el.click(); setTimeout(function () { URL.revokeObjectURL(url); el.remove(); }, 2000); } catch (e) { toast('مشكلة في التنزيل'); } }); }
 // ===================== المدير =====================
 var actItems = null, mdispItems = null, mdispDate = null;
-function mgrBar() {
-  return '<div style="padding:8px 10px 0" class="g2"><button class="btn l" style="background:#efe7fb" onclick="openAct()">📜 سجل النشاط</button><button class="btn l" style="background:#efe7fb" onclick="openMDisp()">🚚 كل خروج اليوم</button></div><div style="padding:8px 10px 0"><button class="btn l" style="background:#e3f1e6;width:100%" onclick="openAdmin()">👥 الفنيين والأكواد · العملاء والمواقع · العربيات والمضخات</button></div>';
-}
 function openAct() { view = 'act'; actItems = null; renderAct(); api({ action: 'activity', code: S.code }).then(function (r) { actItems = r && r.ok ? r.items : { err: (r && r.error) || 'مشكلة' }; if (view === 'act') renderAct(); }).catch(function () { actItems = { err: 'مشكلة في النت' }; renderAct(); }); }
 function renderAct() {
   var h = '<div class="card"><h3>📜 سجل النشاط (آخر 400 عملية)</h3><p class="muted">كل اللي عمله الفنيين والمشرفين: فتح وإنهاء صبات، خروج عربيات، خلطات، مخزون، جرد، وتعديلاتك.</p></div>';
@@ -4610,8 +4614,9 @@ setTimeout(function () { try { pullCurSilo(); } catch (e) {} }, 2500);
 syncAll(true);
 // 🔒 البرنامج اتنقل جوه السيرفر (الـ repo بقى خاص): اللي فاتح من اللينك القديم يتحول للجديد — بعد ما يبعت اللي معاه
 var NEW_HOME = 'https://egymix-qc.mustafashaker76.workers.dev/app/';
+var MOVE_ON = false;   // ⏸ النقل للينك الجديد متأجل ليوم الإجازة — يتقلب true يومها
 function moveHomeChk() {
-  if (!/github\.io$/.test(location.hostname)) return;
+  if (!MOVE_ON || !/github\.io$/.test(location.hostname)) return;
   var n = 0; try { n = pendInfo().n; } catch (e) {}
   var b = document.getElementById('mvBan');
   if (!b) { b = document.createElement('div'); b.id = 'mvBan'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#c0392b;color:#fff;padding:10px 12px;font-size:15px;text-align:center;box-shadow:0 2px 8px #0005'; document.body.appendChild(b); }
@@ -4678,7 +4683,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v299', updShown = false;
+var APP_V = 'site-sheet-v300', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
