@@ -1624,7 +1624,7 @@ function siloMain(v) { var p = siloParts(v).slice().sort(function (a, b) { retur
 // 🏭 أسماء المحطتين زي الساب: الجديدة (سايلوهات «م2-x» جوه البرنامج) = محطة 1 فروميكار · القديمة (سايلوهات 1/2/3) = محطة 2 سكوما
 // التخزين جوه البرنامج زي ما هو (عشان القديم يفضل سليم) — التغيير في العرض والطباعة بس
 // ⚙️ إعدادات المحطة — نفس البرنامج لكل محطة (رفح / أرك / زايد): السطر ده بيتغير وقت البناء لكل محطة
-var PLANT = /*PLANT*/{"id":"rafah","station":"رفح","co":"إيجي ميكس","m":{"1":{"n":"سكوما","t":"محطة 2 سكوما"},"2":{"n":"فروميكار","t":"محطة 1 فروميكار"}},"silos":["1","2","3","م2-1","م2-2","م2-3"],"cap":150,"evalName":"Raffaf_Plant","others":["التجمع","زايد"],"net":[{"id":"rafah","station":"رفح","api":"https://egymix-qc.mustafashaker76.workers.dev/"},{"id":"arak","station":"أرك","api":"https://qc-arak.mustafashaker76.workers.dev/"},{"id":"zayed","station":"زايد","api":"https://qc-zayed.mustafashaker76.workers.dev/"}]}/*END*/;
+var PLANT = /*PLANT*/{"id":"rafah","station":"رفح","co":"إيجي ميكس","m":{"1":{"n":"سكوما","t":"محطة 2 سكوما"},"2":{"n":"فروميكار","t":"محطة 1 فروميكار"}},"silos":["1","2","3","م2-1","م2-2","م2-3"],"cap":150,"evalName":"Raffaf_Plant","others":["التجمع","زايد"],"net":[{"id":"rafah","station":"رفح","api":"https://egymix-qc.mustafashaker76.workers.dev/"},{"id":"arak","station":"The Ark","api":"https://qc-arak.mustafashaker76.workers.dev/"},{"id":"zayed","station":"زايد","api":"https://qc-zayed.mustafashaker76.workers.dev/"}]}/*END*/;
 function pName(n) { var m = (PLANT.m || {})[n] || {}; return m.n || ''; }
 function siloLbl(s) { s = String(s == null ? '' : s).trim(); var m = s.match(/^م\s*2\s*-?\s*(\d+)$/); if (m) return (pName(2) || 'م2') + ' ' + m[1]; if (/^\d+$/.test(s)) return (pName(1) || 'سايلو') + ' ' + s; return s; }
 function plantLbl(n, sh) { var m = (PLANT.m || {})[n] || {}; return sh ? (m.n || 'المحطة') : (m.t || ('محطة ' + PLANT.station)); }
@@ -3786,7 +3786,7 @@ function ico(k, st) { return '<svg class="ico" viewBox="0 0 24 24"' + (st ? ' st
 function drwItems() {
   var m = S.mgr, sp = S.role === 'sup', ng = !S.guest, cb = S.cubeDue || 0;
   return [
-    ['التشغيل', [['home', 'الرئيسية', 'goHome()', 1], ['silo', '🏭 كل المحطات (رفح · أرك · زايد)', 'openNet()', m && (PLANT.net || []).length > 1], ['truck', 'خروج عربية جديدة', 'newDispatch()', sp && ng], ['pour', 'الصبات في المواقع (Site Sheet)', "showPours('', '')", m || sp],
+    ['التشغيل', [['home', 'الرئيسية', 'goHome()', 1], ['silo', '🏭 كل المحطات (رفح · The Ark · زايد)', 'openNet()', m && (PLANT.net || []).length > 1], ['truck', 'خروج عربية جديدة', 'newDispatch()', sp && ng], ['pour', 'الصبات في المواقع (Site Sheet)', "showPours('', '')", m || sp],
       ['truck', 'كل خروج اليوم', 'openMDisp()', m], ['eye', 'متابعة العربيات لحظي / الورشة', 'exOpen()', m || sp], ['pump', 'نقل المضخات', 'pmOpen()', m || sp]]],
     ['الجودة', [['cube', 'المكعبات والتكسير', 'openCubes()', m || sp, cb], ['chart', 'تقييم الجودة (Evaluation)', 'openEval()', m], ['flask', 'الخلطات QC-F-25', 'openProd()', m || sp]]],
     ['المخزون', [['silo', 'السايلوهات والجرد', 'openSilo()', m || sp], ['box', 'المخزن: الخامات وقطع الغيار والمستخلص', 'openWh()', m || sp]]],
@@ -4739,7 +4739,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v306', updShown = false;
+var APP_V = 'site-sheet-v307', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
