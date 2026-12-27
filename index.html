@@ -455,6 +455,7 @@ function render() {
   if (S.role === 'exec' || view === 'exec') return renderExec();
   if ((S.role === 'store' || S.role === 'maint' || S.role === 'stmgr') || view === 'wh') return renderWh();
   if (S.mgr && view === 'act') return renderAct();
+  if (S.mgr && view === 'net') return renderNet();
   if (S.mgr && view === 'mdisp') return renderMDisp();
   if (S.mgr && view === 'admin') return renderAdmin();
   if (S.role === 'sup' && view === 'cubes') return renderCubes();
@@ -866,25 +867,34 @@ function divert(i, el) {
   var old = document.getElementById('noteEd'); if (old) old.remove();
   var d = document.createElement('div'); d.id = 'noteEd';
   d.innerHTML = '<div class="neTop"><b>🔀 عربية ' + esc(r.truck || '') + ' اتحولت</b><div class="neBtns"><button class="btn" id="dvOk">✅ ابعت للمشرف</button><button class="btn l" id="dvNo">إلغاء</button></div></div>' +
-    '<label>اتحولت لأنهي عميل؟</label><input id="dvC" list="dvCl" autocomplete="off"><datalist id="dvCl">' + (S.clients || []).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
-    '<label>الموقع</label><input id="dvS" list="dvSl" autocomplete="off"><datalist id="dvSl"></datalist>' +
+    '<label>اتحولت لأنهي موقع شغال دلوقتي؟</label><div id="dvP" class="muted" style="font-size:13px">⏳ بيجيب المواقع الشغالة…</div>' +
+    '<label>أو اختار من قايمة العملاء</label><select id="dvC"><option value="">— اختار العميل —</option>' + (S.clients || []).slice().sort().map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('') + '</select>' +
+    '<label>الموقع</label><select id="dvS"><option value="">—</option></select>' +
     '<div class="tm"><label>اتحولت الساعة كام؟</label><input id="dvT" type="text" inputmode="numeric" maxlength="5" data-t autocomplete="off" value="' + nowHM() + '"></div>' +
     '<label>ملاحظة (مثلاً: اتصب منها 3 متر هنا والباقي اتحول)</label><textarea id="dvN" rows="3"></textarea>' +
     '<p class="muted" style="font-size:13px">الطلب هيروح للمشرف يوافق عليه، وبعدها العربية تتحسب على العميل الجديد في الإنتاجية.</p>';
   document.body.appendChild(d);
   var cI = d.querySelector('#dvC'), sI = d.querySelector('#dvS');
-  cI.oninput = function () { var ss = (S.sites || {})[cI.value] || []; d.querySelector('#dvSl').innerHTML = ss.map(function (x) { return '<option value="' + esc(x) + '">'; }).join(''); if (ss.length === 1 && !sI.value) sI.value = ss[0]; };
+  var fillSites = function (keep) { var ss = ((S.sites || {})[cI.value] || []).slice(); if (keep && ss.indexOf(keep) < 0) ss.unshift(keep); sI.innerHTML = '<option value="">—</option>' + ss.map(function (x) { return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join(''); sI.value = keep || (ss.length === 1 ? ss[0] : ''); };
+  cI.onchange = function () { fillSites(''); d.querySelectorAll('.dvPick').forEach(function (b) { b.classList.remove('g'); b.classList.add('l'); }); };
+  // المواقع الشغالة دلوقتي (من السيرفر) كزراير — الفني يدوس على الموقع بدل ما يكتب اسم العميل بإيده
+  var myCl = (cur.data.header || {}).client || '';
+  api({ action: 'pours', code: S.code }).then(function (res) {
+    var P = ((res && res.pours) || []).filter(function (o) { return !o.done && !o.stale && o.client && o.client !== myCl; });
+    var seen = {}; P = P.filter(function (o) { var k = o.client + '|' + (o.site || ''); if (seen[k]) return false; seen[k] = 1; return true; });
+    var box = d.querySelector('#dvP'); if (!box) return;
+    box.className = ''; box.innerHTML = P.length ? P.map(function (o, j) { return '<button type="button" class="btn l dvPick" data-j="' + j + '" style="text-align:right;margin:3px 0;padding:8px 10px;font-size:14px">🏗 <b>' + esc(o.client) + '</b>' + (o.site ? ' — ' + esc(o.site) : '') + '<br><span class="muted" style="font-size:12px">👷 ' + esc(o.owner || '') + '</span></button>'; }).join('') : '<p class="muted" style="font-size:13px">مفيش مواقع تانية شغالة دلوقتي — اختار من القايمة تحت.</p>';
+    box.querySelectorAll('.dvPick').forEach(function (b) { b.onclick = function () { var o = P[+b.getAttribute('data-j')]; if ((S.clients || []).indexOf(o.client) < 0) { var op = document.createElement('option'); op.value = op.textContent = o.client; cI.appendChild(op); } cI.value = o.client; fillSites(o.site || ''); box.querySelectorAll('.dvPick').forEach(function (x) { x.classList.remove('g'); x.classList.add('l'); }); b.classList.remove('l'); b.classList.add('g'); }; });
+  }).catch(function () { var box = d.querySelector('#dvP'); if (box) box.innerHTML = '📴 مفيش نت — اختار من القايمة تحت.'; });
   d.querySelector('#dvNo').onclick = function () { d.remove(); };
   d.querySelector('#dvOk').onclick = function () {
     var c = cI.value.trim(), t = fixT(d.querySelector('#dvT').value), n = d.querySelector('#dvN').value.trim();
-    if (!c) return alert('اختار العميل اللي العربية اتحولتله');
-    if ((S.clients || []).length && S.clients.indexOf(c) < 0 && !confirm('«' + c + '» مش في قايمة العملاء. تكمل كده؟')) return;
+    if (!c) return alert('اختار الموقع أو العميل اللي العربية اتحولتله من القايمة');
     if (!t) return alert('اكتب الساعة اللي اتحولت فيها');
     r.diverted = true; r.divert_to = c; r.divert_site = sI.value.trim(); r.divert_at = t; r.divert_note = n;
     r.note = (r.note ? String(r.note).replace(/ — 🔀.*$/, '') + ' — ' : '') + '🔀 اتحولت ' + t + ' لـ ' + c + (n ? ': ' + n : '');
     d.remove(); touch(); renderReport(); toast('🔀 اتبعت للمشرف يوافق');
   };
-  setTimeout(function () { cI.focus(); }, 60);
 }
 function setT(i, k, v) {
   var r = cur.data.rows[i];
@@ -1613,22 +1623,25 @@ function siloParts(v) {
 function siloMain(v) { var p = siloParts(v).slice().sort(function (a, b) { return b.pct - a.pct; }); return p.length ? p[0].silo : ''; }
 // 🏭 أسماء المحطتين زي الساب: الجديدة (سايلوهات «م2-x» جوه البرنامج) = محطة 1 فروميكار · القديمة (سايلوهات 1/2/3) = محطة 2 سكوما
 // التخزين جوه البرنامج زي ما هو (عشان القديم يفضل سليم) — التغيير في العرض والطباعة بس
-function siloLbl(s) { s = String(s == null ? '' : s).trim(); var m = s.match(/^م\s*2\s*-?\s*(\d+)$/); if (m) return 'فروميكار ' + m[1]; if (/^\d+$/.test(s)) return 'سكوما ' + s; return s; }
-function plantLbl(n, sh) { return n === 2 ? (sh ? 'فروميكار' : 'محطة 1 فروميكار') : (sh ? 'سكوما' : 'محطة 2 سكوما'); }
-function plantOrd(n) { return n === 2 ? 1 : 0; }   // سكوما الأول (فروميكار اسبير)
-function tankLbl(t) { t = String(t || ''); return /^م2\s+/.test(t) ? t.replace(/^م2\s+/, 'فروميكار ') : t; }
+// ⚙️ إعدادات المحطة — نفس البرنامج لكل محطة (رفح / أرك / زايد): السطر ده بيتغير وقت البناء لكل محطة
+var PLANT = /*PLANT*/{"id":"rafah","station":"رفح","co":"إيجي ميكس","m":{"1":{"n":"سكوما","t":"محطة 2 سكوما"},"2":{"n":"فروميكار","t":"محطة 1 فروميكار"}},"silos":["1","2","3","م2-1","م2-2","م2-3"],"cap":150,"evalName":"Raffaf_Plant","others":["التجمع","زايد"],"net":[{"id":"rafah","station":"رفح","api":"https://egymix-qc.mustafashaker76.workers.dev/"},{"id":"arak","station":"أرك","api":"https://qc-arak.mustafashaker76.workers.dev/"},{"id":"zayed","station":"زايد","api":"https://qc-zayed.mustafashaker76.workers.dev/"}]}/*END*/;
+function pName(n) { var m = (PLANT.m || {})[n] || {}; return m.n || ''; }
+function siloLbl(s) { s = String(s == null ? '' : s).trim(); var m = s.match(/^م\s*2\s*-?\s*(\d+)$/); if (m) return (pName(2) || 'م2') + ' ' + m[1]; if (/^\d+$/.test(s)) return (pName(1) || 'سايلو') + ' ' + s; return s; }
+function plantLbl(n, sh) { var m = (PLANT.m || {})[n] || {}; return sh ? (m.n || 'المحطة') : (m.t || ('محطة ' + PLANT.station)); }
+function plantOrd(n) { return n === 2 ? 1 : 0; }   // الأساسية الأول (التانية اسبير)
+function tankLbl(t) { t = String(t || ''); return /^م2\s+/.test(t) ? t.replace(/^م2\s+/, (pName(2) || 'م2') + ' ') : t; }
 function siloTxt(v) { var p = siloParts(v); return p.length > 1 ? p.map(function (x) { return siloLbl(x.silo) + ' (' + x.pct + '%)'; }).join(' + ') : siloLbl(v || ''); }
 /** السايلو اللي الخلطة دي بتتعبّى منه: لو ليها سايلو تاني (توزيع حسب الجهد) وإلا الأساسي */
 // 🏭 محطتين: سايلوهات «م2-1 / م2-2 / م2-3» = باتش بلانت 2 · الباقي (1، 2، 3) = باتش بلانت 1
 function plantOf(v) { return /^م\s*2/.test(String(siloMain(v) || v || '').trim()) ? 2 : 1; }
-function hasP2() { return true; }   // 🏭 المحطتين شغالين (ممكن يحمّلوا في نفس الوقت)
+function hasP2() { return !!(PLANT.m || {})['2']; }   // 🏭 المحطتين شغالين (ممكن يحمّلوا في نفس الوقت)
 /** كل السايلوهات للمحطتين — حتى اللي لسه مفيهاش رصيد — مترتبة: م1 الأول وبعدين م2 */
 function siloAll() { return siloNames().map(function (n) { return siloLocal(n) || { silo: n, layers: [], total: 0, empty: 1 }; }).sort(function (a, b) { return plantOrd(plantOf(a.silo)) - plantOrd(plantOf(b.silo)) || String(a.silo).localeCompare(String(b.silo), 'en', { numeric: true }); }); }
 function siloPlantHd(pl) { var sum = siloAll().filter(function (x) { return plantOf(x.silo) === pl; }).reduce(function (a, x) { return a + Math.max(0, +x.total || 0); }, 0);
   return '<div style="display:flex;justify-content:space-between;font-weight:bold;color:' + (pl === 2 ? '#1f4e78' : '#8a4b00') + ';margin:6px 0 2px;border-bottom:2px solid ' + (pl === 2 ? '#1f4e7833' : '#8a4b0033') + '"><span>🏭 ' + plantLbl(pl) + '</span><span>إجمالي ' + (Math.round(sum * 10) / 10) + ' طن</span></div>'; }
 // ===================== 🛢 شكل السايلوهات: بتتملى وبتفضى لكل محطة =====================
-var SILO_CAP = {};   // سعة سايلو بعينه بالطن لو مختلف — الباقي 150 طن
-function siloCap(n) { return +SILO_CAP[n] || 150; }
+var SILO_CAP = PLANT.capOf || {};   // سعة سايلو بعينه بالطن لو مختلف — الباقي سعة المحطة
+function siloCap(n) { return +SILO_CAP[n] || +PLANT.cap || 150; }
 function siloSrcCol(l) { var t = (l.source || '') + ' ' + (l.type || ''); return /عريش|غريش/.test(t) ? ['#d9a441', '#b07d1f'] : /SRC|مقاوم/i.test(t) ? ['#7fb3d5', '#4f88b0'] : ['#a9b4bf', '#7c8995']; }
 /** 🛢 لوحة السايلوهات للشاشة الرئيسية: المحطتين جنب بعض، وتحت كل محطة السايلو الشغال + زرار التغيير */
 // ===================== 🔄 تنبيه تغيير نوع الأسمنت (بدري — العربيات بتتسجل بعد ما تخرج) =====================
@@ -1702,7 +1715,7 @@ function siloViz(cp, only) {   // cp = مصغّر · only = محطة واحدة 
     (cp ? '<div style="display:flex;gap:6px;cursor:pointer" onclick="openSilo()" title="المخزون والجرد">' + h + '</div></div>'
       : '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b>🛢 السايلوهات</b><span class="muted" style="font-size:11px">▶ = شغالين منه · <span style="color:#b07d1f">■</span> العريش <span style="color:#7c8995">■</span> سيناء</span></div>' + h + '</div>');
 }
-function siloNames(pl) { var L = (S.siloSt || []).map(function (x) { return String(x.silo); }); ['1', '2', '3', 'م2-1', 'م2-2', 'م2-3'].forEach(function (x) { if (L.indexOf(x) < 0) L.push(x); }); return pl ? L.filter(function (x) { return plantOf(x) === pl; }) : L; }
+function siloNames(pl) { var L = (S.siloSt || []).map(function (x) { return String(x.silo); }); (PLANT.silos || ['1', '2', '3']).forEach(function (x) { if (L.indexOf(x) < 0) L.push(x); }); return pl ? L.filter(function (x) { return plantOf(x) === pl; }) : L; }
 function curOf(pl) { var c = S.curSilo || {}; return pl === 2 ? (c.p2 || {}) : c; }
 function siloFor(mix, pl) { var c = curOf(pl || 1), m = c.map || {}; return String(m[String(mix || '').trim()] || c.s || ''); }
 function siloMapTxt(pl) { var c = curOf(pl || 1), m = c.map || {}, k = Object.keys(m); return k.length ? k.map(function (x) { var mm = mixBy(x); return siloLbl(m[x]) + ' (' + (mm ? mm.grade + '/' + mm.cement : 'خلطة ' + x) + ')'; }).join(' · ') : ''; }
@@ -1874,7 +1887,7 @@ function renderProdRep() {
   else {
     var R = repData.rep;
     h += '<!--CONF-->';
-    h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³' + (R.plant2 ? '<div class="muted" style="font-size:12px">سكوما ' + (R.t1 || 0) + ' · فروميكار ' + (R.t2 || 0) + '</div>' : '') + '</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + (S.role === 'acct' ? ' يوم مأكد' : ' يوم من الشهر') + '</div>' : '') + '</div></div></div>' +
+    h += '<div class="card"><div class="g3" style="text-align:center"><div><div class="muted">إنتاج اليوم</div><b style="font-size:1.6em">' + R.total + '</b> م³' + (R.plant2 && hasP2() ? '<div class="muted" style="font-size:12px">' + pName(1) + ' ' + (R.t1 || 0) + ' · ' + pName(2) + ' ' + (R.t2 || 0) + '</div>' : '') + '</div><div><div class="muted">تراكمي الشهر</div><b style="font-size:1.6em">' + R.cum + '</b></div><div><div class="muted">متوسط اليوم</div><b style="font-size:1.6em">' + R.avg + '</b>' + (R.days ? '<div class="muted">÷ ' + R.days + (S.role === 'acct' ? ' يوم مأكد' : ' يوم من الشهر') + '</div>' : '') + '</div></div></div>' +
       '<div class="card"><table style="width:100%;border-collapse:collapse;font-size:.9em"><tr style="background:#eef1f4"><th>العميل</th><th>الموقع</th><th>الجهد</th><th>م³</th><th>إضافة</th><th>المضخات</th></tr>' +
       R.rows.map(function (g) {
         return '<tr style="border-bottom:1px solid #eee;cursor:pointer" data-c="' + esc(g.fullClient || g.client) + '"' + (S.role === 'acct' ? '' : ' onclick="dlGo(repDate,this.dataset.c)"') + '><td>' + esc(g.client) + (g.sub ? '<br><span class="muted">' + esc(g.sub) + '</span>' : '') + '</td><td>' + esc(g.site || '') + '</td><td>' + esc(g.grade && g.cement ? g.grade + '/' + g.cement : (g.grade || g.mix || '')) + ((g.ord || 1) > 1 || R.rows.some(function (x) { return x !== g && x.client === g.client && x.site === g.site && x.mix === g.mix && (x.ord || 1) !== (g.ord || 1); }) ? '<br><span class="muted">طلبية ' + (g.ord || 1) + '</span>' : '') + '</td><td><b>' + g.qty + '</b>' + (R.plant2 ? '<div class="muted" style="font-size:11px;white-space:nowrap">م1 ' + (g.q1 || 0) + ' · م2 ' + (g.q2 || 0) + '</div>' : '') + '</td><td>' + esc(g.adm) + (g.adm2 ? '<br><span class="muted">+ ' + esc(g.adm2) + ' ' + esc(g.admT2 || '') + '</span>' : '') + (g.siteL ? '<br><span class="muted">موقع ' + g.siteL + ' L</span>' : '') + ((g.warn || []).length ? '<br><span style="color:#c0392b;font-size:.85em">⚠️ ' + esc(g.warn.join(' · ')) + '</span>' : '') + '</td><td>' +
@@ -2538,7 +2551,7 @@ function ceExport() { if (gNo()) return;
       return { client: st && cl.indexOf(st) < 0 && !/كامب|المحط/.test(st) ? cl + ' ' + st : cl, pour: o.pour, serial: ser(o.pour), k: [0, 1, 2].map(function (i) { return o.k[i] || null; }), avg: o.avg }; }) }; });
     return EVX.build(tp.b64, month, grades).then(function (rep) {
       var url = URL.createObjectURL(new Blob([rep.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), el = document.createElement('a');
-      el.href = url; el.download = 'Raffaf_Plant_EVALUATION_' + month.slice(5, 7) + '-' + month.slice(0, 4) + '.xlsx'; document.body.appendChild(el); el.click(); setTimeout(function () { URL.revokeObjectURL(url); el.remove(); }, 4000);
+      el.href = url; el.download = (PLANT.evalName || 'Plant') + '_EVALUATION_' + month.slice(5, 7) + '-' + month.slice(0, 4) + '.xlsx'; document.body.appendChild(el); el.click(); setTimeout(function () { URL.revokeObjectURL(url); el.remove(); }, 4000);
       ce.exp = rep; renderEval(); toast('✅ اتنزل');
     });
   }).catch(function (e) { toast('❌ ' + (e.message || e)); });
@@ -2829,7 +2842,7 @@ function celHtml() {
   if (!cel.open) return '<div style="padding:0 10px 8px"><button class="btn l" style="width:100%" onclick="cel.open=true;celLoad()">📋 كل استلامات الأسمنت — تعديل أو إلغاء (المحطتين، أي فترة)</button></div>';
   var h = '<div class="card" style="padding:0;border:2px solid #1f4e78"><div style="padding:8px 12px;font-weight:bold;background:#eef4fb;display:flex;justify-content:space-between"><span>📋 استلامات الأسمنت</span><button class="btn l mini" style="width:auto" onclick="cel.open=false;cel.ed=null;renderWh()">✕</button></div><div style="padding:8px 10px">' +
     '<div class="g2"><input type="date" value="' + esc(cel.from) + '" onchange="cel.from=this.value;celLoad()"><input type="date" value="' + esc(cel.to) + '" max="' + esc(today()) + '" onchange="cel.to=this.value;celLoad()"></div>' +
-    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px">' + [[0, 'المحطتين'], [1, '🏭 سكوما'], [2, '🏭 فروميكار']].map(function (p) { return '<button class="btn ' + (cel.plant === p[0] ? 'g' : 'l') + '" style="padding:6px" onclick="cel.plant=' + p[0] + ';celLoad()">' + p[1] + '</button>'; }).join('') + '</div></div>';
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px">' + (hasP2() ? [[0, 'المحطتين'], [1, '🏭 ' + pName(1)], [2, '🏭 ' + pName(2)]] : [[0, '🏭 ' + plantLbl(1)]]).map(function (p) { return '<button class="btn ' + (cel.plant === p[0] ? 'g' : 'l') + '" style="padding:6px" onclick="cel.plant=' + p[0] + ';celLoad()">' + p[1] + '</button>'; }).join('') + '</div></div>';
   if (!cel.list) return h + '<p class="center muted">⏳</p></div>';
   if (!cel.list.length) return h + '<p class="center muted" style="padding:10px">مفيش استلامات في الفترة دي</p></div>';
   var tot = cel.list.filter(function (m) { return !m.cancelled; }).reduce(function (a, m) { return a + (+m.tons || 0); }, 0);
@@ -3228,6 +3241,47 @@ function whStmtX() { var a = whStmtArgs(); a.action = 'xlsx'; a.kind = 'wst'; a.
   api(a).then(function (r) { if (!r || !r.ok) return toast('❌ ' + ((r && r.error) || '')); try { var b = atob(r.b64), u8 = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i); var url = URL.createObjectURL(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), el = document.createElement('a'); el.href = url; el.download = r.name || 'مستخلص.xlsx'; document.body.appendChild(el); el.click(); setTimeout(function () { URL.revokeObjectURL(url); el.remove(); }, 2000); } catch (e) { toast('مشكلة في التنزيل'); } }); }
 // ===================== المدير =====================
 var actItems = null, mdispItems = null, mdispDate = null;
+/* ===================== 🏭 كل المحطات (للمدير): ملخص كل محطة من سيرفرها + فتح برنامجها ===================== */
+var netD = {};
+function netBase(p) { return p.id === PLANT.id ? S.api : p.api; }
+function netCode(p) { return p.id === PLANT.id ? S.code : ((S.netCodes || {})[p.id] || ''); }
+function netCall(p, body) { body.code = netCode(p); return fetch(netBase(p), { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
+function openNet() { view = 'net'; netD = {}; renderNet(); (PLANT.net || []).forEach(function (p) { netLoad(p); }); }
+function netLoad(p) {
+  if (!netCode(p)) { netD[p.id] = { need: 1 }; return renderNet(); }
+  netD[p.id] = { wait: 1 }; renderNet();
+  Promise.all([netCall(p, { action: 'login' }), netCall(p, { action: 'pours' }), netCall(p, { action: 'dispatch', items: [] })]).then(function (R) {
+    var L = R[0] || {}, P = R[1] || {}, D = R[2] || {};
+    if (!L.ok) { netD[p.id] = { err: L.locked ? L.error : (L.auth === false || /كود|غلط/.test(L.error || '') ? 'الكود مش صح في المحطة دي' : (L.error || 'مشكلة')), bad: L.auth === false }; return renderNet(); }
+    var td = (D.today || []).filter(function (x) { return x.status !== 'ملغي'; }), q = td.reduce(function (a, x) { return a + (+x.qty_m3 || 0); }, 0);
+    var sil = (L.silos || []), tons = sil.reduce(function (a, x) { return a + Math.max(0, +x.total || 0); }, 0);
+    var pours = (P.pours || []).filter(function (o) { return !o.done && !o.stale; });
+    netD[p.id] = { ok: 1, name: L.name, mgr: L.mgr, trucks: td.length, m3: Math.round(q * 10) / 10, pours: pours, tons: Math.round(tons), silos: sil.length, warn: sil.filter(function (x) { return (+x.total || 0) <= (+L.siloWarn || 20); }).length };   // سايلوهات وصلت لحد التنبيه
+    renderNet();
+  }).catch(function () { netD[p.id] = { err: '📴 السيرفر مش بيرد (لسه متعملش أو مفيش نت)' }; renderNet(); });
+}
+function netSetCode(id) {
+  var el = document.getElementById('nc_' + id); var v = el ? el.value.trim() : ''; if (!v) return toast('اكتب الكود');
+  S.netCodes = S.netCodes || {}; S.netCodes[id] = v; save(); var p = (PLANT.net || []).filter(function (x) { return x.id === id; })[0]; if (p) netLoad(p);
+}
+function netForget(id) { if (S.netCodes) { delete S.netCodes[id]; save(); } var p = (PLANT.net || []).filter(function (x) { return x.id === id; })[0]; if (p) netLoad(p); }
+function renderNet() {
+  var h = '<div class="card"><h3>🏭 كل المحطات</h3><p class="muted" style="font-size:13px">ملخص النهارده من سيرفر كل محطة. كل محطة بياناتها لوحدها — «افتح» بيفتح برنامج المحطة دي.</p></div>';
+  (PLANT.net || []).forEach(function (p) {
+    var d = netD[p.id] || {}, me = p.id === PLANT.id, app = String(netBase(p) || '').replace(/\/?$/, '/') + 'app/';
+    h += '<div class="card" style="border-right:5px solid ' + (d.ok ? '#27ae60' : d.err ? '#c0392b' : '#95a5a6') + '"><div class="row" style="justify-content:space-between"><b style="font-size:17px">🏭 ' + esc(p.station) + (me ? ' <span class="muted" style="font-size:12px">(إنت فيها دلوقتي)</span>' : '') + '</b>' +
+      (me ? '' : '<a class="btn l" style="width:auto;padding:4px 12px;font-size:13px" href="' + esc(app) + '" target="_blank" rel="noopener">↗ افتح</a>') + '</div>';
+    if (d.need) h += '<div style="margin-top:8px"><label style="font-size:13px">🔑 كودك في محطة ' + esc(p.station) + ' (مرة واحدة)</label><div style="display:flex;gap:6px"><input id="nc_' + p.id + '" type="password" autocomplete="off" style="flex:1"><button class="btn g" style="width:auto;padding:6px 14px" onclick="netSetCode(\'' + p.id + '\')">حفظ</button></div></div>';
+    else if (d.wait) h += '<p class="muted">⏳ بيحمّل…</p>';
+    else if (d.err) h += '<p style="color:#c0392b;margin:6px 0">' + esc(d.err) + '</p>' + (d.bad && !me ? '<button class="btn l" style="width:auto;padding:4px 10px;font-size:12px" onclick="netForget(\'' + p.id + '\')">✏️ اكتب الكود تاني</button>' : '') + ' <button class="btn l" style="width:auto;padding:4px 10px;font-size:12px" onclick="netLoad(PLANT.net.filter(function(x){return x.id===\'' + p.id + '\'})[0])">🔄</button>';
+    else if (d.ok) h += '<div class="g3" style="text-align:center;margin-top:8px"><div><div class="muted" style="font-size:12px">خرج النهارده</div><b style="font-size:1.4em">' + d.m3 + '</b> م³<div class="muted" style="font-size:12px">' + d.trucks + ' عربية</div></div>' +
+      '<div><div class="muted" style="font-size:12px">صبات شغالة</div><b style="font-size:1.4em">' + d.pours.length + '</b></div><div><div class="muted" style="font-size:12px">أسمنت في السايلوهات</div><b style="font-size:1.4em">' + d.tons + '</b> طن' + (d.warn ? '<div style="color:#c0392b;font-size:12px">⚠️ ' + d.warn + ' سايلو قرب يخلص</div>' : '') + '</div></div>' +
+      (d.pours.length ? '<div style="margin-top:8px;font-size:13px">' + d.pours.map(function (o) { return '• ' + esc(o.client || '') + (o.site ? ' — ' + esc(o.site) : '') + ' · ' + esc(o.owner || '') + ' · ' + (o.qty || 0) + ' م³'; }).join('<br>') + '</div>' : '');
+    h += '</div>';
+  });
+  h += '<div style="padding:10px"><button class="btn" onclick="openNet()">🔄 تحديث الكل</button><div style="height:6px"></div><button class="btn l" onclick="goHome()">رجوع</button></div>';
+  document.getElementById('app').innerHTML = h;
+}
 function openAct() { view = 'act'; actItems = null; renderAct(); api({ action: 'activity', code: S.code }).then(function (r) { actItems = r && r.ok ? r.items : { err: (r && r.error) || 'مشكلة' }; if (view === 'act') renderAct(); }).catch(function () { actItems = { err: 'مشكلة في النت' }; renderAct(); }); }
 function renderAct() {
   var h = '<div class="card"><h3>📜 سجل النشاط (آخر 400 عملية)</h3><p class="muted">كل اللي عمله الفنيين والمشرفين: فتح وإنهاء صبات، خروج عربيات، خلطات، مخزون، جرد، وتعديلاتك.</p></div>';
@@ -3732,7 +3786,7 @@ function ico(k, st) { return '<svg class="ico" viewBox="0 0 24 24"' + (st ? ' st
 function drwItems() {
   var m = S.mgr, sp = S.role === 'sup', ng = !S.guest, cb = S.cubeDue || 0;
   return [
-    ['التشغيل', [['home', 'الرئيسية', 'goHome()', 1], ['truck', 'خروج عربية جديدة', 'newDispatch()', sp && ng], ['pour', 'الصبات في المواقع (Site Sheet)', "showPours('', '')", m || sp],
+    ['التشغيل', [['home', 'الرئيسية', 'goHome()', 1], ['silo', '🏭 كل المحطات (رفح · أرك · زايد)', 'openNet()', m && (PLANT.net || []).length > 1], ['truck', 'خروج عربية جديدة', 'newDispatch()', sp && ng], ['pour', 'الصبات في المواقع (Site Sheet)', "showPours('', '')", m || sp],
       ['truck', 'كل خروج اليوم', 'openMDisp()', m], ['eye', 'متابعة العربيات لحظي / الورشة', 'exOpen()', m || sp], ['pump', 'نقل المضخات', 'pmOpen()', m || sp]]],
     ['الجودة', [['cube', 'المكعبات والتكسير', 'openCubes()', m || sp, cb], ['chart', 'تقييم الجودة (Evaluation)', 'openEval()', m], ['flask', 'الخلطات QC-F-25', 'openProd()', m || sp]]],
     ['المخزون', [['silo', 'السايلوهات والجرد', 'openSilo()', m || sp], ['box', 'المخزن: الخامات وقطع الغيار والمستخلص', 'openWh()', m || sp]]],
@@ -3742,7 +3796,7 @@ function drwItems() {
 function drwOpen(q) {
   var P = document.getElementById('drwP'); if (!P) return;
   q = String(q || '').trim();
-  var h = '<div class="us"><div class="lg"><svg width="22" height="22" viewBox="0 0 24 24" style="stroke:#fff;fill:none;stroke-width:1.8">' + ICO.truck + '</svg></div><div><b style="font-size:15px">إيجي ميكس · رفح</b><br><span class="muted" style="font-size:12px">' + esc(S.name || '') + '</span></div></div>' +
+  var h = '<div class="us"><div class="lg"><svg width="22" height="22" viewBox="0 0 24 24" style="stroke:#fff;fill:none;stroke-width:1.8">' + ICO.truck + '</svg></div><div><b style="font-size:15px">' + esc(PLANT.co + ' · ' + PLANT.station) + '</b><br><span class="muted" style="font-size:12px">' + esc(S.name || '') + '</span></div></div>' +
     '<input id="drwQ" placeholder="🔎 دوّر على شاشة… (مثلًا: جرد)" value="' + esc(q) + '" oninput="drwOpen(this.value)">';
   drwItems().forEach(function (g) {
     var L = g[1].filter(function (x) { return x[3] && (!q || x[1].indexOf(q) >= 0 || g[0].indexOf(q) >= 0); }); if (!L.length) return;
@@ -4685,7 +4739,7 @@ function arrangeTop() {
     try { history.pushState({ app: 1 }, ''); } catch (e) {}
   });
 })();
-var APP_V = 'site-sheet-v303', updShown = false;
+var APP_V = 'site-sheet-v306', updShown = false;
 function checkUpdate() {
   if (!navigator.onLine || updShown) return;
   fetch('sw.js?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
@@ -4984,7 +5038,7 @@ function pRepPrint(k) {
   else body = A.slice(1).map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (v, j) { return '<td' + (j === 0 ? ' class="r"' : '') + '>' + e(v) + '</td>'; }).join('') + '</tr>'; }).join('');
   var head = k === 'eq' ? ['م', 'الكود', 'الصنف', 'الكمية', 'مرات'] : ['م'].concat(A[0]);
   var html = '<!DOCTYPE html><html dir="rtl"><head><meta charset="utf-8"><title>' + e(title) + '</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,Tahoma,sans-serif;font-size:12px;color:#000}h2{margin:0;text-align:center}.sub{text-align:center;margin:4px 0 10px;color:#333}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:4px 5px;text-align:center}th{background:#dfe8f2}td.r{text-align:right}tr.g td{background:#eef3f9;font-weight:bold;text-align:right}.sig{display:flex;justify-content:space-between;margin-top:30px;font-weight:bold}.top{display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px}</style></head><body>' +
-    '<div class="top"><span>إيجي ميكس للخرسانة الجاهزة — محطة رفح · قطع الغيار</span><span>اتطبع ' + e(today()) + ' — ' + e(S.name || '') + '</span></div><h2>' + e(title) + '</h2><div class="sub">' + e(per) + ' · ' + (A.length - 1) + ' سطر</div>' +
+    '<div class="top"><span>' + e(PLANT.co) + ' للخرسانة الجاهزة — محطة ' + e(PLANT.station) + ' · قطع الغيار</span><span>اتطبع ' + e(today()) + ' — ' + e(S.name || '') + '</span></div><h2>' + e(title) + '</h2><div class="sub">' + e(per) + ' · ' + (A.length - 1) + ' سطر</div>' +
     '<table><thead><tr>' + head.map(function (h) { return '<th>' + e(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + (body || '<tr><td colspan="' + head.length + '">مفيش بيانات</td></tr>') + '</tbody></table>' +
     '<div class="sig"><span>أمين المخزن: ..................</span><span>مهندس الصيانة: ..................</span><span>مدير المحطة: ..................</span></div></body></html>';
   var fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(fr);
@@ -5041,7 +5095,7 @@ function eqPrint() {
   var R = pE.card && pE.card.d; if (!R) return; var e = function (v) { return String(v === null || v === undefined ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }, s = R.sum;
   var tb = function (head, rows) { return rows.length ? '<table><tr>' + head.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>' + rows.map(function (r) { return '<tr>' + r.map(function (v, i) { return '<td' + (i === 1 ? ' class="r"' : '') + '>' + e(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' : '<p>—</p>'; };
   var html = '<!DOCTYPE html><html dir="rtl"><head><meta charset="utf-8"><title>كارت صيانة ' + e(R.eq) + '</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,Tahoma;font-size:12px}h2,h3{margin:8px 0 4px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:3px 5px;text-align:center}th{background:#dfe8f2}td.r{text-align:right}.sum{display:flex;gap:20px;margin:6px 0;font-weight:bold}.sig{display:flex;justify-content:space-between;margin-top:26px;font-weight:bold}</style></head><body>' +
-    '<div style="display:flex;justify-content:space-between;font-size:11px"><span>إيجي ميكس — محطة رفح · الصيانة</span><span>اتطبع ' + e(today()) + ' — ' + e(S.name || '') + '</span></div><h2 style="text-align:center">كارت صيانة المعدة: ' + e(R.eq) + '</h2><div style="text-align:center">' + (R.from ? 'من ' + e(R.from) + ' لحد النهارده' : 'من أول السجل') + '</div>' +
+    '<div style="display:flex;justify-content:space-between;font-size:11px"><span>' + e(PLANT.co) + ' — محطة ' + e(PLANT.station) + ' · الصيانة</span><span>اتطبع ' + e(today()) + ' — ' + e(S.name || '') + '</span></div><h2 style="text-align:center">كارت صيانة المعدة: ' + e(R.eq) + '</h2><div style="text-align:center">' + (R.from ? 'من ' + e(R.from) + ' لحد النهارده' : 'من أول السجل') + '</div>' +
     '<div class="sum"><span>دخول ورشة: ' + s.wsN + '</span><span>وقت الورشة: ' + hrs(s.wsMin) + '</span><span>أعطال: ' + s.brkN + '</span><span>قطع غيار: ' + s.partsN + ' (' + s.items + ' صنف)</span></div>' +
     '<h3>🔧 الورشة</h3>' + tb(['م', 'السبب', 'دخول', 'خروج', 'المدة', 'دخّلها'], R.ws.map(function (w, i) { return [i + 1, w.note, w.d1 + ' ' + w.t1, w.t2 ? w.d2 + ' ' + w.t2 : 'لسه جوه', hrs(w.min), w.by || '']; })) +
     '<h3>⚠️ الأعطال</h3>' + tb(['م', 'العطل', 'التاريخ', 'العميل', 'سجّل'], R.brk.map(function (b, i) { return [i + 1, b.note, b.date + ' ' + b.time, b.client, b.by]; })) +
